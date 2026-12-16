@@ -11,14 +11,11 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { ApprovalDelegation } from '../types/school';
-import { AnimatedNumber } from './AnimatedNumber';
 
 interface WelcomeBannerProps {
   directorName: string;
   currentTerm: string;
   academicYear: string;
-  schoolMeanScore: number;
-  missingMarksCount: number;
   pendingApprovalsCount: number;
   activeDelegation?: ApprovalDelegation | undefined;
   onDismiss: () => void;
@@ -30,32 +27,18 @@ interface WelcomeBannerProps {
 function getTimeGreeting() {
   const hour = new Date().getHours();
   if (hour < 12) {
-    return {
-      salutation: 'Good morning',
-      subnote: 'Morning campus attendance, bursar desks, and academic mark submissions are synced.',
-      Icon: Sunrise,
-    };
+    return { salutation: 'Good morning', Icon: Sunrise };
   }
   if (hour < 18) {
-    return {
-      salutation: 'Good afternoon',
-      subnote: 'Whole-school academic pacing, tuition collections, and faculty readiness are live for oversight.',
-      Icon: Sun,
-    };
+    return { salutation: 'Good afternoon', Icon: Sun };
   }
-  return {
-    salutation: 'Good evening',
-    subnote: 'End-of-day cashier reconciliations and high-value approval requests are ready for review.',
-    Icon: Moon,
-  };
+  return { salutation: 'Good evening', Icon: Moon };
 }
 
 export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
   directorName,
   currentTerm,
   academicYear,
-  schoolMeanScore,
-  missingMarksCount,
   pendingApprovalsCount,
   activeDelegation,
   onDismiss,
@@ -63,7 +46,7 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
   onReviewApprovals,
   onToggleCustomize,
 }) => {
-  const { salutation, subnote, Icon } = getTimeGreeting();
+  const { salutation, Icon } = getTimeGreeting();
   const formattedDate = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
     month: 'short',
@@ -139,22 +122,6 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
             <h2 className="mt-0.5 text-[20px] sm:text-[22px] font-semibold tracking-[-0.02em] text-[#171717]">
               {salutation}, {directorName}
             </h2>
-
-            <p className="mt-0.5 text-[13px] text-[#5E5E5E] leading-relaxed">
-              {subnote} Academic Mean:{' '}
-              <span className="font-semibold text-[#171717] tabular-nums">
-                <AnimatedNumber value={schoolMeanScore} decimals={1} suffix="%" />
-              </span>{' '}
-              across 6 cohorts,{' '}
-              <span className="font-semibold text-[#171717] tabular-nums">
-                <AnimatedNumber value={missingMarksCount} />
-              </span>{' '}
-              classes awaiting marks, and{' '}
-              <span className="font-semibold text-[#171717] tabular-nums">
-                <AnimatedNumber value={pendingApprovalsCount} />
-              </span>{' '}
-              items queued for sign-off.
-            </p>
           </div>
         </div>
 

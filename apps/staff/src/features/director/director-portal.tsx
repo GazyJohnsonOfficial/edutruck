@@ -1571,8 +1571,6 @@ export default function App() {
             directorName={directorProfile.fullName}
             currentTerm={live.kpis?.currentTerm ?? schoolSettings.currentTerm}
             academicYear={live.kpis?.academicYear ?? schoolSettings.academicYear}
-            schoolMeanScore={schoolMeanScore}
-            missingMarksCount={missingMarksCount}
             pendingApprovalsCount={pendingApprovalsCount}
             activeDelegation={activeDelegation}
             onDismiss={() => setState((p) => ({ ...p, showWelcome: false }))}
