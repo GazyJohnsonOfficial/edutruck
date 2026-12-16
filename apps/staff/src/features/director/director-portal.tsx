@@ -1,16 +1,26 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  createChangeRequest,
+  createDelegation,
   decideAdjustment,
+  decideExpense,
+  decideLeave,
   decideMarkCorrection,
   decideRefund,
+  logReportExport,
   markNotificationRead,
   rejectPayment,
   reviewMarkSheet,
+  revokeDelegation,
+  sendNotice,
+  upsertReportSchedule,
   verifyPayment,
   type ApprovalDecision,
 } from '@edutrack/api-client';
-import { mapFinanceSeriesToChart, useDirectorData } from './data/use-director-data';
+import { useDirectorData, mapFinanceSeriesToChart } from './data/use-director-data';
+import { mergeReportSchedules, useOperationalData } from './data/use-operational-data';
+import { useActiveSchool } from '../../lib/active-school';
 import {
   Calendar,
   ChevronDown,
@@ -304,6 +314,8 @@ export default function App() {
   /* Live backend data (RLS/RPC-gated). Falls back to bundled preview data
      when there is no active school or the queries fail. */
   const live = useDirectorData();
+  const ops = useOperationalData();
+  const activeSchoolId = useActiveSchool((s) => s.schoolId);
   const queryClient = useQueryClient();
   const refreshLiveData = () =>
     queryClient.invalidateQueries({ queryKey: ['director'] });
@@ -489,6 +501,9 @@ export default function App() {
                 rpcDecision === 'approved' ? 'approved' : 'returned'
               );
               break;
+            case 'expense':
+              await decideExpense(src.id, rpcDecision);
+              break;
           }
           await refreshLiveData();
         } catch (e) {
@@ -572,6 +587,22 @@ export default function App() {
     setMfaPendingAction({
       title: `Delegate Away Approvals (${payload.startDate} to ${payload.endDate}) to ${payload.delegateName}`,
       onConfirm: () => {
+        const delegate = ops.directory?.find(
+          (d) => d.full_name === payload.delegateName || d.full_name.includes(payload.delegateName)
+        );
+        if (delegate && activeSchoolId) {
+          void createDelegation({
+            delegateMembershipId: delegate.membership_id,
+            startsOn: payload.startDate.slice(0, 10),
+            endsOn: payload.endDate.slice(0, 10),
+            scope: payload.scope,
+            reason: payload.reason,
+          })
+            .then(refreshLiveData)
+            .catch((e) =>
+              showToast(e instanceof Error ? e.message : 'Delegation failed', 'error')
+            );
+        }
         const status: ApprovalDelegation['status'] =
           payload.startDate <= '2026-12-16' ? 'Active' : 'Scheduled';
         const newDelegation: ApprovalDelegation = {
@@ -698,6 +729,13 @@ export default function App() {
     setMfaPendingAction({
       title: `Revoke Away Delegation for ${target.delegateName}`,
       onConfirm: () => {
+        if (delegationId.startsWith('live-del-')) {
+          void revokeDelegation(delegationId.replace('live-del-', ''))
+            .then(refreshLiveData)
+            .catch((e) =>
+              showToast(e instanceof Error ? e.message : 'Revoke failed', 'error')
+            );
+        }
         const logEntry: DelegationLogEntry = {
           id: `dlog-${Date.now()}`,
           action: 'Delegation Revoked',
@@ -756,7 +794,15 @@ export default function App() {
   };
 
   const handleDecideLeave = (leaveId: string, decision: 'Approved' | 'Declined') => {
-    const target = state.leaveRequests.find((l) => l.id === leaveId);
+    if (leaveId.startsWith('live-leave-')) {
+      void decideLeave(
+        leaveId.replace('live-leave-', ''),
+        decision === 'Approved' ? 'approved' : 'rejected'
+      )
+        .then(refreshLiveData)
+        .catch((e) => showToast(e instanceof Error ? e.message : 'Decision failed', 'error'));
+    }
+    const target = state.leaveRequests.find((l) => l.id === leaveId) ?? leaveRequests.find((l) => l.id === leaveId);
     if (!target) return;
     const audit = appendAuditEntry(
       `${decision} staff leave request for ${target.staffName}`,
@@ -851,7 +897,7 @@ export default function App() {
       if (rep.category === 'Results') {
         csvContent =
           'Class,GradeLead,Students,MeanScore(%),PrevTerm(%),Rank,ReportStatus,MissingSubjects\n' +
-          state.classes
+          liveClasses
             .map(
               (c) =>
                 `"${c.className}","${c.gradeLead}",${c.students},${c.meanScore},${c.prevTermScore},${c.rank},"${c.reportStatus}","${c.missingSubjects.join('; ')}"`
@@ -860,17 +906,17 @@ export default function App() {
       } else if (rep.category === 'Fees' || rep.category === 'Aged Arrears') {
         csvContent =
           'Class,Students,AgedArrears(GHS),ReportStatus\n' +
-          state.classes
+          liveClasses
             .map((c) => `"${c.className}",${c.students},${c.arrearsAmount},"${c.reportStatus}"`)
             .join('\n');
       } else if (rep.category === 'Attendance') {
         csvContent =
           'Class,Students,AttendanceRate(%)\n' +
-          state.classes.map((c) => `"${c.className}",${c.students},${c.attendanceRate}`).join('\n');
+          liveClasses.map((c) => `"${c.className}",${c.students},${c.attendanceRate}`).join('\n');
       } else if (rep.category === 'Staff') {
         csvContent =
           'Name,Department,Role,AttendanceToday,AppraisalStatus,ContractExpiry,MonthlyPayroll(GHS)\n' +
-          state.staff
+          staff
             .map(
               (s) =>
                 `"${s.name}","${s.department}","${s.role}","${s.attendanceToday}","${s.appraisalStatus}","${s.contractExpiry}",${s.monthlyPayroll}`
@@ -897,6 +943,14 @@ export default function App() {
         csvContent,
         rep.sensitive
       );
+      if (activeSchoolId) {
+        void logReportExport({
+          schoolId: activeSchoolId,
+          reportKey: rep.key ?? rep.title.toLowerCase().replace(/\s+/g, '_'),
+          format: 'csv',
+          sensitive: rep.sensitive,
+        }).then(refreshLiveData);
+      }
     };
 
     if (rep.sensitive) {
@@ -914,6 +968,25 @@ export default function App() {
     frequency: ReadyReport['scheduleFrequency'],
     recipient: string
   ) => {
+    const rep = reports.find((r) => r.id === reportId);
+    if (rep?.key && activeSchoolId) {
+      const cadenceMap = {
+        Weekly: 'weekly',
+        Monthly: 'monthly',
+        'End of Term': 'end_of_term',
+        None: 'paused',
+      } as const;
+      void upsertReportSchedule({
+        schoolId: activeSchoolId,
+        reportKey: rep.key,
+        cadence: cadenceMap[frequency],
+        recipients: recipient ? [recipient] : [],
+      })
+        .then(refreshLiveData)
+        .catch((e) =>
+          showToast(e instanceof Error ? e.message : 'Failed to save schedule', 'error')
+        );
+    }
     setState((prev) => ({
       ...prev,
       reports: prev.reports.map((r) =>
@@ -934,6 +1007,21 @@ export default function App() {
     subject: string;
     body: string;
   }) => {
+    if (activeSchoolId) {
+      const audienceMap = {
+        'All Parents': 'parents',
+        'All Staff': 'staff',
+        'Parents & Staff': 'all',
+      } as const;
+      void sendNotice({
+        audience: audienceMap[payload.audience],
+        subject: payload.subject,
+        body: payload.body,
+      })
+        .then(refreshLiveData)
+        .catch((e) => showToast(e instanceof Error ? e.message : 'Failed to send notice', 'error'));
+      return;
+    }
     const count =
       payload.audience === 'All Parents'
         ? 1140
@@ -967,6 +1055,17 @@ export default function App() {
     area: 'Roles & Access' | 'School Settings',
     summary: string
   ) => {
+    if (activeSchoolId) {
+      void createChangeRequest({
+        schoolId: activeSchoolId,
+        area,
+        details: summary,
+      })
+        .then(refreshLiveData)
+        .catch((e) =>
+          showToast(e instanceof Error ? e.message : 'Failed to submit request', 'error')
+        );
+    }
     const req: AdminChangeRequest = {
       id: `chg-${Date.now()}`,
       targetArea: area,
@@ -1013,21 +1112,64 @@ export default function App() {
 
   /* ─── Derived Metrics ─── */
   const baseMetrics = TIMEFRAME_METRICS[timeframe];
-  // Live KPIs are school-wide totals; surface them on the default timeframe.
-  const metrics =
-    live.kpis && timeframe === 'This Term'
+  const liveBudgetTotals =
+    ops.budgetLines != null
       ? {
-          ...baseMetrics,
-          enrolment: live.kpis.enrolment,
-          staffCount: live.kpis.staffCount,
-          feesBilled: live.kpis.feesBilled,
-          feesCollected: live.kpis.feesCollected,
-          arrears: live.kpis.arrears,
-          ...(live.kpis.attendanceRate != null
-            ? { attendanceRate: live.kpis.attendanceRate }
-            : {}),
+          budget: ops.budgetLines.reduce((s, b) => s + b.allocated, 0),
+          expenses: ops.budgetLines.reduce((s, b) => s + b.spent, 0),
         }
-      : baseMetrics;
+      : null;
+  // Live KPIs are school-wide totals; per-timeframe fees come from the
+  // finance_series (monthly) and daily_collections RPCs when available.
+  const metrics = (() => {
+    if (!live.kpis) return baseMetrics;
+    const k = live.kpis;
+    const monthly = live.monthlyCollections;
+    const lastMonth = monthly?.[monthly.length - 1];
+    const daily = live.dailyCollections;
+    const last7 = daily?.slice(-7) ?? [];
+    const weekCollected = last7.reduce((s, d) => s + d.collected, 0);
+    const yearCollected = monthly?.reduce((s, m) => s + m.amount, 0);
+    const yearBilled = monthly?.reduce((s, m) => s + m.billed, 0);
+    const shared = {
+      enrolment: k.enrolment,
+      staffCount: k.staffCount,
+      arrears: k.arrears,
+      ...(k.attendanceRate != null ? { attendanceRate: k.attendanceRate } : {}),
+    };
+    const termBudget = timeframe === 'This Term' ? (liveBudgetTotals ?? {}) : {};
+    switch (timeframe) {
+      case 'Last Month':
+        return {
+          ...baseMetrics,
+          ...shared,
+          feesBilled: lastMonth?.billed ?? k.feesBilled,
+          feesCollected: lastMonth?.amount ?? k.feesCollected,
+        };
+      case 'This Week':
+        return {
+          ...baseMetrics,
+          ...shared,
+          feesCollected: last7.length > 0 ? weekCollected : k.feesCollected,
+        };
+      case 'Academic Year':
+        return {
+          ...baseMetrics,
+          ...shared,
+          feesBilled: yearBilled ?? k.feesBilled,
+          feesCollected: yearCollected ?? k.feesCollected,
+          ...termBudget,
+        };
+      default:
+        return {
+          ...baseMetrics,
+          ...shared,
+          feesBilled: k.feesBilled,
+          feesCollected: k.feesCollected,
+          ...termBudget,
+        };
+    }
+  })();
   const approvals = live.approvals ?? state.approvals;
   const auditLogs = live.auditLogs ?? state.auditLogs;
   const notifications = live.notifications ?? state.notifications;
@@ -1039,15 +1181,26 @@ export default function App() {
         academicAvg: t.schoolMean,
       }))
     : undefined;
+  const liveClasses = live.classPerformance ?? state.classes;
+  const staff = ops.staff ?? state.staff;
+  const leaveRequests = ops.leaveRequests ?? state.leaveRequests;
+  const expenses = ops.expenses ?? state.expenses;
+  const budgetLines = ops.budgetLines ?? state.budgetLines;
+  const cashierSessions = ops.cashierSessions ?? state.cashierSessions;
+  const delegations = ops.delegations ?? state.delegations;
+  const notices = ops.notices ?? state.notices;
+  const exportLogs = ops.exportLogs ?? state.exportLogs;
+  const changeRequests = ops.changeRequests ?? state.changeRequests;
+  const reports = mergeReportSchedules(state.reports, ops.reportSchedules);
   const pendingApprovalsCount = approvals.filter((a) => a.status === 'Pending').length;
   const unusualAlerts = auditLogs.filter((l) => l.unusual);
   const unusualAlertsCount = unusualAlerts.length;
-  const missingMarksCount = state.classes.filter((c) => c.reportStatus === 'Missing Marks').length;
+  const missingMarksCount = liveClasses.filter((c) => c.reportStatus === 'Missing Marks').length;
   const schoolMeanScore =
-    state.classes.length > 0
-      ? state.classes.reduce((sum, c) => sum + c.meanScore, 0) / state.classes.length
+    liveClasses.length > 0
+      ? liveClasses.reduce((sum, c) => sum + c.meanScore, 0) / liveClasses.length
       : 0;
-  const activeDelegation = state.delegations.find(
+  const activeDelegation = delegations.find(
     (d) => d.status === 'Active' || d.status === 'Scheduled'
   );
   const visibleWidgets = state.bentoLayout.filter((w) => w.visible);
@@ -1135,7 +1288,7 @@ export default function App() {
       case 'operations-snapshot':
         return (
           <OperationsSnapshotColumn
-            staff={state.staff}
+            staff={staff}
             academicPrograms={state.academicPrograms}
             pettyCashBalance={state.pettyCashBalance}
             currency={state.currency}
@@ -1271,8 +1424,8 @@ export default function App() {
         {state.showWelcome && activeNav === 'Executive' && (
           <WelcomeBanner
             directorName={state.directorProfile.fullName}
-            currentTerm={state.schoolSettings.currentTerm}
-            academicYear={state.schoolSettings.academicYear}
+            currentTerm={live.kpis?.currentTerm ?? state.schoolSettings.currentTerm}
+            academicYear={live.kpis?.academicYear ?? state.schoolSettings.academicYear}
             schoolMeanScore={schoolMeanScore}
             missingMarksCount={missingMarksCount}
             pendingApprovalsCount={pendingApprovalsCount}
@@ -1403,7 +1556,7 @@ export default function App() {
             <RolesAndSettingsReadOnlyView
               roles={SCHOOL_ROLES}
               schoolSettings={state.schoolSettings}
-              changeRequests={state.changeRequests}
+              changeRequests={changeRequests}
               hideNumbers={state.hideNumbers}
               focusSection="settings"
               onToggleHideNumbers={() =>
@@ -1470,7 +1623,7 @@ export default function App() {
             />
           ) : activeNav === 'Academic' ? (
             <AcademicOverviewView
-              classes={live.classPerformance ?? state.classes}
+              classes={liveClasses}
               subjects={live.subjectPerformance ?? state.subjects}
               enrolment={metrics.enrolment}
               enrolmentDelta={metrics.enrolmentDelta}
@@ -1485,20 +1638,24 @@ export default function App() {
               feesBilled={metrics.feesBilled}
               feesCollected={metrics.feesCollected}
               arrears={metrics.arrears}
-              classes={state.classes}
-              expenses={state.expenses}
-              budgetLines={state.budgetLines}
-              cashierSessions={state.cashierSessions}
+              classes={liveClasses}
+              expenses={expenses}
+              budgetLines={budgetLines}
+              cashierSessions={cashierSessions}
               approvals={approvals}
               discountRefunds={state.discountRefunds}
               pettyCashBalance={state.pettyCashBalance}
+              dailyCollections={live.dailyCollections ?? undefined}
+              monthlyCollections={live.monthlyCollections ?? undefined}
+              arrearsByClass={live.arrearsByClass ?? undefined}
+              paymentMethods={live.paymentMethodMix ?? undefined}
               onApproveItem={handleApproveRequest}
               onDeclineItem={handleDeclineRequest}
             />
           ) : activeNav === 'Operations' ? (
             <OperationsView
-              staff={state.staff}
-              leaveRequests={state.leaveRequests}
+              staff={staff}
+              leaveRequests={leaveRequests}
               academicPrograms={state.academicPrograms}
               currency={state.currency}
               hideNumbers={state.hideNumbers}
@@ -1535,7 +1692,7 @@ export default function App() {
               {governanceTab === 'Approvals' && (
                 <ApprovalsQueueView
                   approvals={approvals}
-                  delegations={state.delegations}
+                  delegations={delegations}
                   delegationLogs={state.delegationLogs}
                   currency={state.currency}
                   hideNumbers={state.hideNumbers}
@@ -1552,15 +1709,15 @@ export default function App() {
               )}
               {governanceTab === 'Reports' && (
                 <ReportsAndExportsView
-                  reports={state.reports}
-                  exportLogs={state.exportLogs}
+                  reports={reports}
+                  exportLogs={exportLogs}
                   onExportReport={handleExportReport}
                   onScheduleReport={(rep) => setScheduleReportTarget(rep)}
                 />
               )}
               {governanceTab === 'Communications' && (
                 <CommunicationsView
-                  notices={state.notices}
+                  notices={notices}
                   onSendNotice={handleSendNotice}
                 />
               )}
@@ -1568,7 +1725,7 @@ export default function App() {
                 <RolesAndSettingsReadOnlyView
                   roles={SCHOOL_ROLES}
                   schoolSettings={state.schoolSettings}
-                  changeRequests={state.changeRequests}
+                  changeRequests={changeRequests}
                   hideNumbers={state.hideNumbers}
                   focusSection="roles"
                   onToggleHideNumbers={() =>

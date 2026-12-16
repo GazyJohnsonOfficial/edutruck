@@ -22,10 +22,10 @@ import type {
   CashierSession,
   ClassPerformance,
   CurrencyCode,
-  DepartmentName,
   DiscountRefundEntry,
   ExpenseEntry,
   SubjectPerformance,
+  DailyCollectionTrend,
   TimeframeOption} from '../types/school';
 import {
   ACADEMIC_TERM_TRENDS,
@@ -450,6 +450,10 @@ interface FinanceAndSpendingViewProps {
   approvals: ApprovalRequest[];
   discountRefunds: DiscountRefundEntry[];
   pettyCashBalance: number;
+  dailyCollections?: DailyCollectionTrend[] | undefined;
+  monthlyCollections?: { label: string; amount: number }[] | undefined;
+  arrearsByClass?: { className: string; balance: number }[] | undefined;
+  paymentMethods?: { label: string; sharePct: number; total: number }[] | undefined;
   onApproveItem: (req: ApprovalRequest) => void;
   onDeclineItem: (req: ApprovalRequest) => void;
 }
@@ -468,13 +472,17 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
   approvals,
   discountRefunds,
   pettyCashBalance,
+  dailyCollections,
+  monthlyCollections,
+  arrearsByClass,
+  paymentMethods,
   onApproveItem,
   onDeclineItem,
 }) => {
   const [subSection, setSubSection] = useState<'collections' | 'spending'>('collections');
   const [granularity, setGranularity] = useState<'Day' | 'Week' | 'Term'>('Day');
   const [expenseCategory, setExpenseCategory] = useState<string>('All');
-  const [activeDept, setActiveDept] = useState<DepartmentName>('Science');
+  const [activeDept, setActiveDept] = useState<string>('Science');
 
   const financeApprovals = approvals.filter(
     (a) =>
@@ -496,7 +504,42 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
     (e) => expenseCategory === 'All' || e.category === expenseCategory
   );
 
-  const series = COLLECTIONS_GRANULARITY[granularity];
+  const hasLiveDaily = !!dailyCollections && dailyCollections.length > 0;
+  const hasLiveMonthly = !!monthlyCollections && monthlyCollections.length > 0;
+
+  const series: { label: string; amount: number; receipts?: number }[] = (() => {
+    if (granularity === 'Day' && hasLiveDaily) {
+      return dailyCollections!.slice(-5).map((d) => ({
+        label: d.dateLabel,
+        amount: d.collected,
+        receipts: d.receipts,
+      }));
+    }
+    if (granularity === 'Week' && hasLiveDaily) {
+      const weeks = new Map<string, { label: string; amount: number; receipts: number }>();
+      for (const d of dailyCollections!) {
+        if (!d.date) continue;
+        const dt = new Date(`${d.date}T00:00:00`);
+        const monday = new Date(dt);
+        monday.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
+        const key = monday.toISOString().slice(0, 10);
+        const cur = weeks.get(key) ?? {
+          label: `Wk ${monday.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`,
+          amount: 0,
+          receipts: 0,
+        };
+        cur.amount += d.collected;
+        cur.receipts += d.receipts;
+        weeks.set(key, cur);
+      }
+      const agg = [...weeks.values()];
+      if (agg.length > 0) return agg.slice(-5);
+    }
+    if (granularity === 'Term' && hasLiveMonthly) {
+      return monthlyCollections!.slice(-5).map((m) => ({ label: m.label, amount: m.amount }));
+    }
+    return COLLECTIONS_GRANULARITY[granularity];
+  })();
   const maxSeriesAmt = Math.max(...series.map((s) => s.amount), 1);
 
   const totalDiscountsApproved = discountRefunds
@@ -506,10 +549,41 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
     .filter((d) => d.type === 'Refund' && d.status === 'Approved')
     .reduce((s, d) => s + d.amount, 0);
 
-  const todayCollections = COLLECTIONS_GRANULARITY.Day[COLLECTIONS_GRANULARITY.Day.length - 1]?.amount ?? 14280;
-  const weekCollections = COLLECTIONS_GRANULARITY.Week[COLLECTIONS_GRANULARITY.Week.length - 1]?.amount ?? 68940;
+  const todayEntry = hasLiveDaily ? dailyCollections![dailyCollections!.length - 1] : undefined;
+  const todayCollections = todayEntry?.collected ??
+    COLLECTIONS_GRANULARITY.Day[COLLECTIONS_GRANULARITY.Day.length - 1]?.amount ?? 0;
+  const todayReceipts = todayEntry?.receipts ?? null;
+  const last7 = hasLiveDaily ? dailyCollections!.slice(-7) : [];
+  const prev7 = hasLiveDaily ? dailyCollections!.slice(-14, -7) : [];
+  const weekCollections = hasLiveDaily && last7.length > 0
+    ? last7.reduce((s, d) => s + d.collected, 0)
+    : COLLECTIONS_GRANULARITY.Week[COLLECTIONS_GRANULARITY.Week.length - 1]?.amount ?? 0;
+  const weekDeltaPct =
+    hasLiveDaily && prev7.length > 0
+      ? Math.round(
+          ((last7.reduce((s, d) => s + d.collected, 0) -
+            prev7.reduce((s, d) => s + d.collected, 0)) /
+            Math.max(1, prev7.reduce((s, d) => s + d.collected, 0))) *
+            1000
+        ) / 10
+      : null;
 
-  const deptBreakdown = DEPARTMENT_BUDGET_BY_TIMEFRAME[timeframe];
+  const deptBreakdown: {
+    department: string;
+    budget: number;
+    actual: number;
+    lead: string;
+    note: string;
+  }[] =
+    budgetLines.length > 0
+      ? budgetLines.map((b) => ({
+          department: b.category,
+          budget: b.allocated,
+          actual: b.spent,
+          lead: '—',
+          note: 'Live budget vs. actual',
+        }))
+      : DEPARTMENT_BUDGET_BY_TIMEFRAME[timeframe];
   const deptTotalBudget = deptBreakdown.reduce((s, d) => s + d.budget, 0);
   const deptTotalActual = deptBreakdown.reduce((s, d) => s + d.actual, 0);
   const deptMaxScale = Math.max(...deptBreakdown.flatMap((d) => [d.budget, d.actual]), 1);
@@ -568,7 +642,9 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
               <div className="mt-2 text-[28px] font-medium text-[#171717] tabular-nums">
                 <AnimatedMoney value={todayCollections} currency={currency} decimals={0} hidden={hideNumbers} />
               </div>
-              <div className="mt-1 text-[12px] text-[#3A8D6B] font-medium">34 receipts settled</div>
+              <div className="mt-1 text-[12px] text-[#3A8D6B] font-medium">
+                {todayReceipts != null ? `${todayReceipts} receipts settled` : 'Settled today'}
+              </div>
             </div>
 
             <div className="bg-white rounded-[22px] p-5 border border-black/[0.03]">
@@ -576,7 +652,11 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
               <div className="mt-2 text-[28px] font-medium text-[#171717] tabular-nums">
                 <AnimatedMoney value={weekCollections} currency={currency} decimals={0} hidden={hideNumbers} />
               </div>
-              <div className="mt-1 text-[12px] text-[#666666]">+8.1% vs last week</div>
+              <div className="mt-1 text-[12px] text-[#666666]">
+                {weekDeltaPct != null
+                  ? `${weekDeltaPct >= 0 ? '+' : ''}${weekDeltaPct}% vs previous week`
+                  : 'Rolling 7-day collections'}
+              </div>
             </div>
 
             <div className="bg-white rounded-[22px] p-5 border border-black/[0.03]">
@@ -831,7 +911,9 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
                   <div key={entry.label} className="p-3.5 rounded-2xl bg-[#F8F8F8] border border-black/[0.04]">
                     <div className="flex items-center justify-between text-[12px] text-[#666666]">
                       <span className="font-semibold text-[#171717]">{entry.label}</span>
-                      <span className="tabular-nums">{entry.receipts} receipts</span>
+                      <span className="tabular-nums">
+                        {entry.receipts != null ? `${entry.receipts} receipts` : '—'}
+                      </span>
                     </div>
                     <div className="mt-1.5 text-[18px] font-semibold text-[#171717] tabular-nums">
                       <AnimatedMoney value={entry.amount} currency={currency} decimals={0} hidden={hideNumbers} />
@@ -858,25 +940,27 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
                 </h3>
               </div>
               <div className="space-y-3.5">
-                {[
-                  { label: 'Bank Transfer / School Desk', pct: 54, color: '#191919' },
-                  { label: 'Parent Portal Card', pct: 29, color: '#FF6A1A' },
-                  { label: 'MTN / Telecel Mobile Money', pct: 12, color: '#3A8D6B' },
-                  { label: 'Cash at Bursar Desk', pct: 5, color: '#9CA3AF' },
-                ].map((m) => {
-                  const amt = Math.round((feesCollected * m.pct) / 100);
+                {(paymentMethods ?? [
+                  { label: 'Bank Transfer / School Desk', sharePct: 54, total: 0 },
+                  { label: 'Parent Portal Card', sharePct: 29, total: 0 },
+                  { label: 'MTN / Telecel Mobile Money', sharePct: 12, total: 0 },
+                  { label: 'Cash at Bursar Desk', sharePct: 5, total: 0 },
+                ]).map((m, idx) => {
+                  const colors = ['#191919', '#FF6A1A', '#3A8D6B', '#9CA3AF', '#6366F1', '#F59E0B'];
+                  const pct = Math.round(m.sharePct);
+                  const amt = m.total > 0 ? m.total : Math.round((feesCollected * pct) / 100);
                   return (
                     <div key={m.label}>
                       <div className="flex justify-between text-[12.5px] mb-1">
                         <span className="font-medium text-[#222222]">{m.label}</span>
                         <span className="tabular-nums text-[#555555]">
-                          {m.pct}% ·{' '}
+                          {pct}% ·{' '}
                           <AnimatedMoney value={amt} currency={currency} decimals={0} hidden={hideNumbers} />
                         </span>
                       </div>
                       <div className="h-2 rounded-full bg-[#F2F2F2] overflow-hidden">
                         <div
-                          style={{ width: `${m.pct}%`, backgroundColor: m.color }}
+                          style={{ width: `${pct}%`, backgroundColor: colors[idx % colors.length] }}
                           className="h-full rounded-full transition-all duration-500"
                         />
                       </div>
@@ -899,25 +983,33 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
                 </span>
               </div>
               <div className="space-y-3">
-                {classes.map((cls) => {
-                  const pct = Math.min(100, Math.round((cls.arrearsAmount / Math.max(1, arrears)) * 100));
-                  return (
-                    <div key={cls.id} className="flex items-center gap-2.5 sm:gap-3">
-                      <div className="w-28 sm:w-44 text-[12px] sm:text-[12.5px] font-medium text-[#171717] truncate">
-                        {cls.className}
+                {(arrearsByClass ?? classes.map((c) => ({ className: c.className, balance: c.arrearsAmount }))).map(
+                  (row, idx) => {
+                    const totalArrears = arrearsByClass
+                      ? arrearsByClass.reduce((s, r) => s + r.balance, 0)
+                      : arrears;
+                    const pct = Math.min(
+                      100,
+                      Math.round((row.balance / Math.max(1, totalArrears)) * 100)
+                    );
+                    return (
+                      <div key={`${row.className}-${idx}`} className="flex items-center gap-2.5 sm:gap-3">
+                        <div className="w-28 sm:w-44 text-[12px] sm:text-[12.5px] font-medium text-[#171717] truncate">
+                          {row.className}
+                        </div>
+                        <div className="flex-1 h-2 rounded-full bg-[#F3F3F3] overflow-hidden">
+                          <div
+                            style={{ width: `${pct}%` }}
+                            className="h-full rounded-full bg-[#DC2626]/80 transition-all duration-500"
+                          />
+                        </div>
+                        <div className="w-20 sm:w-24 text-right text-[12px] sm:text-[12.5px] font-semibold tabular-nums text-[#171717] shrink-0">
+                          <AnimatedMoney value={row.balance} currency={currency} decimals={0} hidden={hideNumbers} />
+                        </div>
                       </div>
-                      <div className="flex-1 h-2 rounded-full bg-[#F3F3F3] overflow-hidden">
-                        <div
-                          style={{ width: `${pct}%` }}
-                          className="h-full rounded-full bg-[#DC2626]/80 transition-all duration-500"
-                        />
-                      </div>
-                      <div className="w-20 sm:w-24 text-right text-[12px] sm:text-[12.5px] font-semibold tabular-nums text-[#171717] shrink-0">
-                        <AnimatedMoney value={cls.arrearsAmount} currency={currency} decimals={0} hidden={hideNumbers} />
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  }
+                )}
               </div>
             </section>
           </div>

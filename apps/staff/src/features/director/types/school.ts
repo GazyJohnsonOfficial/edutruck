@@ -38,11 +38,12 @@ export type ApprovalCategory =
   | 'Result Override'
   | 'Payment Verification'
   | 'Mark Correction'
-  | 'Marks Review';
+  | 'Marks Review'
+  | 'Expense';
 
 /** Backend row a live approval item decides; absent on bundled preview items. */
 export interface ApprovalSourceRef {
-  kind: 'adjustment' | 'refund' | 'payment' | 'mark_correction' | 'mark_sheet';
+  kind: 'adjustment' | 'refund' | 'payment' | 'mark_correction' | 'mark_sheet' | 'expense';
   id: string;
 }
 
@@ -173,7 +174,7 @@ export interface BudgetLine {
 export type DepartmentName = 'Science' | 'Arts' | 'Athletics' | 'Administration';
 
 export interface DepartmentBudgetStat {
-  department: DepartmentName;
+  department: string;
   budget: number;
   actual: number;
   lead: string;
@@ -238,6 +239,8 @@ export interface SchoolNotice {
 
 export interface ReadyReport {
   id: string;
+  /** Stable report key used by report_schedules / export_log. */
+  key?: string;
   title: string;
   category: 'Results' | 'Fees' | 'Aged Arrears' | 'Attendance' | 'Staff' | 'Curriculum';
   description: string;
@@ -1094,6 +1097,7 @@ export const DEPARTMENT_BUDGET_BY_TIMEFRAME: Record<
 export interface DailyCollectionTrend {
   day: string;
   dateLabel: string;
+  date?: string;
   collected: number;
   target: number;
   receipts: number;
@@ -1397,6 +1401,7 @@ export const INITIAL_NOTICES: SchoolNotice[] = [
 export const INITIAL_REPORTS: ReadyReport[] = [
   {
     id: 'rep-1',
+    key: 'results_summary',
     title: 'Term 1 Academic Results Summary',
     category: 'Results',
     description: 'Class rankings, subject pass rates, term-on-term deltas, and pending marks.',
@@ -1407,6 +1412,7 @@ export const INITIAL_REPORTS: ReadyReport[] = [
   },
   {
     id: 'rep-2',
+    key: 'fees_summary',
     title: 'Fees Billed vs Collected Summary',
     category: 'Fees',
     description: 'Daily, weekly, and term tuition receipts with payment method breakdown.',
@@ -1417,6 +1423,7 @@ export const INITIAL_REPORTS: ReadyReport[] = [
   },
   {
     id: 'rep-3',
+    key: 'aged_arrears',
     title: 'Aged Fee Arrears by Class',
     category: 'Aged Arrears',
     description: '30/60/90+ day overdue tuition balances by grade and family account.',
@@ -1427,6 +1434,7 @@ export const INITIAL_REPORTS: ReadyReport[] = [
   },
   {
     id: 'rep-4',
+    key: 'attendance_digest',
     title: 'Whole-School Attendance Digest',
     category: 'Attendance',
     description: 'Student and faculty attendance patterns, late arrivals, and approved leave.',
@@ -1437,6 +1445,7 @@ export const INITIAL_REPORTS: ReadyReport[] = [
   },
   {
     id: 'rep-5',
+    key: 'staff_payroll',
     title: 'Staff Payroll & Contract Compliance',
     category: 'Staff',
     description: 'Monthly payroll totals, appraisal completion, and expiring staff contracts.',
@@ -1447,6 +1456,7 @@ export const INITIAL_REPORTS: ReadyReport[] = [
   },
   {
     id: 'rep-6',
+    key: 'curriculum_pacing',
     title: 'Curriculum Pacing & Exam Moderation',
     category: 'Curriculum',
     description: 'Department syllabus completion, internal moderation sign-offs, and academic grant allocation.',

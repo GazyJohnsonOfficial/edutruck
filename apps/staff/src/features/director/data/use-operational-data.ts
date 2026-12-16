@@ -1,0 +1,384 @@
+import { useQuery } from '@tanstack/react-query';
+import {
+  budgetVsActual,
+  listBudgetLines,
+  listCashierSessions,
+  listChangeRequests,
+  listDelegations,
+  listExpenses,
+  listExportLog,
+  listLeaveRequests,
+  listNotices,
+  listReconciliations,
+  listReportSchedules,
+  staffDirectory,
+  type BudgetLineRow,
+  type BudgetVsActualRow,
+  type CashierSessionRow,
+  type DailyReconciliationRow,
+  type ReportScheduleRow,
+  type StaffDirectoryEntry,
+} from '@edutrack/api-client';
+import { useActiveSchool } from '../../../lib/active-school';
+import type {
+  AdminChangeRequest,
+  ApprovalDelegation,
+  BudgetLine,
+  CashierSession,
+  DelegationStatus,
+  ExpenseEntry,
+  ExportLogRecord,
+  LeaveRequestItem,
+  ReadyReport,
+  SchoolNotice,
+  StaffMemberOverview,
+} from '../types/school';
+
+/**
+ * Live data for the portal's Finance / Operations / Governance sections.
+ * All lists are RLS-scoped table reads; decisions go through RPCs.
+ * Falls back to bundled preview data when no school is active.
+ */
+
+const cedis = (p: number | null | undefined) => (p ?? 0) / 100;
+
+function fmtDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function fmtDateTime(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} · ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+const BUDGET_COLORS = ['#FF6A1A', '#3A8D6B', '#6366F1', '#F59E0B', '#EC4899', '#0EA5E9'];
+
+const ROLE_LABELS: Record<string, string> = {
+  director: 'Director',
+  administrator: 'Administrator',
+  headteacher: 'Headteacher',
+  teacher: 'Teacher',
+  accountant: 'Accountant',
+  hr: 'HR',
+  store_staff: 'Store Staff',
+};
+
+const DELEGATION_SCOPES = [
+  'All Approvals',
+  'Routine & Medium Risk',
+  'Finance & Refunds Only',
+  'Academic & Leave Only',
+] as const;
+
+const DELEGATION_STATUS: Record<string, DelegationStatus> = {
+  scheduled: 'Scheduled',
+  active: 'Active',
+  ended: 'Ended',
+  revoked: 'Revoked',
+};
+
+export interface OperationalData {
+  directory: StaffDirectoryEntry[] | null;
+  nameOfMembership: (membershipId: string) => string;
+  nameOfUser: (userId: string) => string;
+  roleOf: (membershipId: string) => string;
+  expenses: ExpenseEntry[] | null;
+  budgetLines: BudgetLine[] | null;
+  delegations: ApprovalDelegation[] | null;
+  notices: SchoolNotice[] | null;
+  exportLogs: ExportLogRecord[] | null;
+  changeRequests: AdminChangeRequest[] | null;
+  staff: StaffMemberOverview[] | null;
+  leaveRequests: LeaveRequestItem[] | null;
+  cashierSessions: CashierSession[] | null;
+  reportSchedules: ReportScheduleRow[] | null;
+}
+
+export function useOperationalData(): OperationalData {
+  const schoolId = useActiveSchool((s) => s.schoolId);
+  const enabled = !!schoolId;
+  const stale = { retry: false as const, staleTime: 60_000 };
+
+  const directory = useQuery({
+    queryKey: ['director', 'ops', 'directory', schoolId],
+    queryFn: () => staffDirectory(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const expenses = useQuery({
+    queryKey: ['director', 'ops', 'expenses', schoolId],
+    queryFn: () => listExpenses(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const budget = useQuery({
+    queryKey: ['director', 'ops', 'budget-vs-actual', schoolId],
+    queryFn: () => budgetVsActual(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const budgetLines = useQuery({
+    queryKey: ['director', 'ops', 'budget-lines', schoolId],
+    queryFn: () => listBudgetLines(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const delegations = useQuery({
+    queryKey: ['director', 'ops', 'delegations', schoolId],
+    queryFn: () => listDelegations(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const notices = useQuery({
+    queryKey: ['director', 'ops', 'notices', schoolId],
+    queryFn: () => listNotices(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const schedules = useQuery({
+    queryKey: ['director', 'ops', 'schedules', schoolId],
+    queryFn: () => listReportSchedules(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const exportLog = useQuery({
+    queryKey: ['director', 'ops', 'export-log', schoolId],
+    queryFn: () => listExportLog(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const changeRequests = useQuery({
+    queryKey: ['director', 'ops', 'change-requests', schoolId],
+    queryFn: () => listChangeRequests(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const leave = useQuery({
+    queryKey: ['director', 'ops', 'leave', schoolId],
+    queryFn: () => listLeaveRequests(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const sessions = useQuery({
+    queryKey: ['director', 'ops', 'sessions', schoolId],
+    queryFn: () => listCashierSessions(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const recon = useQuery({
+    queryKey: ['director', 'ops', 'recon', schoolId],
+    queryFn: () => listReconciliations(schoolId!),
+    enabled,
+    ...stale,
+  });
+
+  const dir: StaffDirectoryEntry[] = directory.data ?? [];
+  const nameOfMembership = (membershipId: string) =>
+    dir.find((d) => d.membership_id === membershipId)?.full_name ?? 'Staff member';
+  const nameOfUser = (userId: string) =>
+    dir.find((d) => d.user_id === userId)?.full_name ?? 'Staff member';
+  const roleOf = (membershipId: string) => {
+    const roles = dir.find((d) => d.membership_id === membershipId)?.roles ?? [];
+    return roles.map((r) => ROLE_LABELS[r] ?? r).join(', ') || 'Staff';
+  };
+
+  const budgetRows: BudgetVsActualRow[] = budget.data ?? [];
+  const budgetLineRows: BudgetLineRow[] = budgetLines.data ?? [];
+
+  return {
+    directory: directory.data ? dir : null,
+    nameOfMembership,
+    nameOfUser,
+    roleOf,
+    expenses: expenses.data
+      ? expenses.data.map((e) => ({
+          id: `live-exp-${e.id}`,
+          title: e.description,
+          vendor: e.vendor ?? '—',
+          category: e.cost_center,
+          amount: cedis(e.amount_pesewas),
+          date: fmtDate(e.spent_on),
+          status:
+            e.status === 'settled' || e.status === 'approved'
+              ? ('Settled' as const)
+              : ('Pending Approval' as const),
+        }))
+      : null,
+    budgetLines:
+      budgetRows.length > 0
+        ? budgetRows.map((b, i) => ({
+            id: `live-bud-${b.cost_center}`,
+            category: b.cost_center,
+            allocated: cedis(b.budget_pesewas),
+            spent: cedis(b.actual_pesewas),
+            color: BUDGET_COLORS[i % BUDGET_COLORS.length] ?? '#FF6A1A',
+          }))
+        : budgetLineRows.length > 0
+          ? budgetLineRows.map((b, i) => ({
+              id: `live-budline-${b.id}`,
+              category: b.cost_center,
+              allocated: cedis(b.approved_pesewas),
+              spent: 0,
+              color: BUDGET_COLORS[i % BUDGET_COLORS.length] ?? '#FF6A1A',
+            }))
+          : null,
+    delegations: delegations.data
+      ? delegations.data.map((d) => ({
+          id: `live-del-${d.id}`,
+          delegator: 'You',
+          delegateName: nameOfMembership(d.delegate_membership_id),
+          delegateRole: roleOf(d.delegate_membership_id),
+          startDate: fmtDate(d.starts_on),
+          endDate: fmtDate(d.ends_on),
+          scope: (DELEGATION_SCOPES as readonly string[]).includes(d.scope)
+            ? (d.scope as ApprovalDelegation['scope'])
+            : 'All Approvals',
+          reason: d.reason,
+          status: DELEGATION_STATUS[d.status] ?? 'Scheduled',
+          createdAt: fmtDateTime(d.created_at),
+        }))
+      : null,
+    notices: notices.data
+      ? notices.data.map((n) => ({
+          id: `live-notice-${n.id}`,
+          audience:
+            n.audience === 'parents'
+              ? ('All Parents' as const)
+              : n.audience === 'staff'
+                ? ('All Staff' as const)
+                : ('Parents & Staff' as const),
+          subject: n.subject,
+          body: n.body,
+          sentBy: nameOfUser(n.created_by),
+          sentAt: fmtDateTime(n.sent_at),
+          recipientsCount: n.recipient_count,
+        }))
+      : null,
+    exportLogs: exportLog.data
+      ? exportLog.data.map((e) => ({
+          id: `live-export-${e.id}`,
+          reportTitle: e.report_key,
+          exportedBy: nameOfUser(e.exported_by),
+          exportedAt: fmtDateTime(e.created_at),
+          format: 'CSV' as const,
+          sensitive: e.sensitive,
+        }))
+      : null,
+    changeRequests: changeRequests.data
+      ? changeRequests.data.map((r) => ({
+          id: `live-req-${r.id}`,
+          targetArea: /role/i.test(r.area)
+            ? ('Roles & Access' as const)
+            : ('School Settings' as const),
+          summary: `${r.area}: ${r.details}`,
+          submittedAt: fmtDate(r.created_at),
+          status: 'Sent to Administrator' as const,
+        }))
+      : null,
+    staff: directory.data
+      ? dir
+          .filter((d) => d.status === 'active')
+          .map((d) => ({
+            id: `live-staff-${d.membership_id}`,
+            name: d.full_name,
+            department: '—',
+            role: roleOf(d.membership_id),
+            attendanceToday: 'Present' as const,
+            appraisalStatus: 'In Review' as const,
+            contractExpiry: '—',
+            expiringSoon: false,
+            monthlyPayroll: 0,
+          }))
+      : null,
+    leaveRequests: leave.data
+      ? leave.data.map((l) => ({
+          id: `live-leave-${l.id}`,
+          staffName: nameOfMembership(l.membership_id),
+          department: '—',
+          dates: `${fmtDate(l.starts_on)} → ${fmtDate(l.ends_on)}`,
+          reason: l.reason,
+          status:
+            l.status === 'approved'
+              ? ('Approved' as const)
+              : l.status === 'rejected'
+                ? ('Declined' as const)
+                : ('Pending' as const),
+        }))
+      : null,
+    cashierSessions:
+      sessions.data || recon.data
+        ? buildCashierSessions(
+            sessions.data ?? [],
+            recon.data ?? [],
+            nameOfMembership,
+          )
+        : null,
+    reportSchedules: schedules.data ?? null,
+  };
+}
+
+const SCHEDULE_FREQ: Record<ReportScheduleRow['cadence'], ReadyReport['scheduleFrequency']> = {
+  weekly: 'Weekly',
+  monthly: 'Monthly',
+  end_of_term: 'End of Term',
+  paused: 'None',
+};
+
+/** Overlay live report_schedules rows onto the report catalog. */
+export function mergeReportSchedules(
+  reports: ReadyReport[],
+  schedules: ReportScheduleRow[] | null,
+): ReadyReport[] {
+  if (!schedules || schedules.length === 0) return reports;
+  const byKey = new Map(schedules.map((s) => [s.report_key, s]));
+  return reports.map((r) => {
+    const s = r.key ? byKey.get(r.key) : undefined;
+    if (!s) return r;
+    return {
+      ...r,
+      scheduleFrequency: SCHEDULE_FREQ[s.cadence] ?? 'None',
+      scheduledRecipient: s.recipients.join(', '),
+    };
+  });
+}
+
+function buildCashierSessions(
+  sessionRows: CashierSessionRow[],
+  reconRows: DailyReconciliationRow[],
+  nameOfMembership: (membershipId: string) => string,
+): CashierSession[] {
+  if (reconRows.length > 0) {
+    return reconRows.slice(0, 30).map((r) => ({
+      id: `live-recon-${r.id}`,
+      cashier: 'Bursar',
+      desk: '—',
+      shiftDate: fmtDate(r.business_date),
+      collectedCash: cedis(r.counted_pesewas),
+      collectedDigital: 0,
+      variance: cedis(r.variance_pesewas),
+      status:
+        r.status === 'signed_off' && r.variance_pesewas === 0
+          ? ('Balanced' as const)
+          : ('Variance Flagged' as const),
+    }));
+  }
+  return sessionRows.slice(0, 30).map((s) => ({
+    id: `live-sess-${s.id}`,
+    cashier: nameOfMembership(s.cashier_membership_id),
+    desk: s.kind === 'fees' ? 'Fees Desk' : 'Store Till',
+    shiftDate: fmtDate(s.opened_at),
+    collectedCash: cedis(s.counted_cash_pesewas),
+    collectedDigital: 0,
+    variance: cedis(s.variance_pesewas),
+    status:
+      s.status === 'closed' && (s.variance_pesewas ?? 0) === 0
+        ? ('Balanced' as const)
+        : ('Variance Flagged' as const),
+  }));
+}

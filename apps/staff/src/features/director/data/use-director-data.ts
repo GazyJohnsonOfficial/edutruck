@@ -69,6 +69,7 @@ const QUEUE_CATEGORY_MAP: Record<string, ApprovalCategory> = {
   'Payment verification': 'Payment Verification',
   'Mark correction': 'Mark Correction',
   'Marks review': 'Marks Review',
+  'Expense approval': 'Expense',
 };
 
 const QUEUE_DEPARTMENT: Record<string, string> = {
@@ -77,6 +78,7 @@ const QUEUE_DEPARTMENT: Record<string, string> = {
   payments: 'Finance',
   mark_corrections: 'Academics',
   mark_sheets: 'Academics',
+  expenses: 'Finance',
 };
 
 const REF_KIND_MAP: Record<string, ApprovalSourceRef['kind']> = {
@@ -85,11 +87,13 @@ const REF_KIND_MAP: Record<string, ApprovalSourceRef['kind']> = {
   payments: 'payment',
   mark_corrections: 'mark_correction',
   mark_sheets: 'mark_sheet',
+  expenses: 'expense',
 };
 
 export function mapQueueItem(item: ApprovalQueueItem): ApprovalRequest {
   const kind = REF_KIND_MAP[item.ref_kind] ?? 'adjustment';
-  const finance = kind === 'adjustment' || kind === 'refund' || kind === 'payment';
+  const finance =
+    kind === 'adjustment' || kind === 'refund' || kind === 'payment' || kind === 'expense';
   return {
     id: `live-${item.ref_kind}-${item.id}`,
     title: item.title,
@@ -254,6 +258,7 @@ export function mapDailyCollections(rows: DailyCollectionRow[]): DailyCollection
     const d = new Date(`${r.date}T00:00:00`);
     return {
       day: r.label,
+      date: r.date,
       dateLabel: d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
       collected: pesewasToCedis(r.collected_pesewas),
       target: avg,
@@ -328,6 +333,7 @@ export interface LiveDirectorData {
   attendanceOutliers: AttendanceOutlier[] | null;
   arrearsByClass: { className: string; balance: number }[] | null;
   paymentMethodMix: { method: string; label: string; sharePct: number; total: number }[] | null;
+  monthlyCollections: { label: string; amount: number; billed: number }[] | null;
 }
 
 export function useDirectorData(): LiveDirectorData {
@@ -399,7 +405,7 @@ export function useDirectorData(): LiveDirectorData {
   });
   const daily = useQuery({
     queryKey: ['director', 'daily-collections', schoolId],
-    queryFn: () => dailyCollections(schoolId!, 14),
+    queryFn: () => dailyCollections(schoolId!, 35),
     enabled,
     retry: false,
     staleTime: 120_000,
@@ -452,5 +458,12 @@ export function useDirectorData(): LiveDirectorData {
     attendanceOutliers: outliers.data ? mapAttendanceOutliers(outliers.data) : null,
     arrearsByClass: arrears.data ? mapArrearsByClass(arrears.data) : null,
     paymentMethodMix: methodMix.data ? mapPaymentMethodMix(methodMix.data) : null,
+    monthlyCollections: finance.data
+      ? finance.data.map((p) => ({
+          label: p.month.split(' ')[0] ?? p.month,
+          amount: pesewasToCedis(p.collected_pesewas),
+          billed: pesewasToCedis(p.billed_pesewas),
+        }))
+      : null,
   };
 }
