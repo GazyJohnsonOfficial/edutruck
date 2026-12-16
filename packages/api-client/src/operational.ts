@@ -48,6 +48,9 @@ export interface DelegationRow {
   created_by: string;
   revoked_at: string | null;
   created_at: string;
+  item_kind: string | null;
+  item_id: string | null;
+  item_title: string | null;
 }
 
 export interface SchoolNoticeRow {
@@ -438,4 +441,159 @@ export async function staffDirectory(schoolId: string): Promise<StaffDirectoryEn
   const { data, error } = await supabase.rpc('staff_directory', { p_school: schoolId });
   if (error) throw toAppError(error);
   return (data ?? []) as StaffDirectoryEntry[];
+}
+
+// ---------------------------------------------------------------------------
+// HR staff records, appraisals & payroll (migration 0012)
+// ---------------------------------------------------------------------------
+
+export interface StaffOverviewRow {
+  membership_id: string;
+  full_name: string;
+  role_names: string;
+  department: string;
+  job_title: string;
+  contract_end: string | null;
+  contract_expiring_soon: boolean;
+  monthly_salary_pesewas: number;
+  appraisal_status: 'pending' | 'in_review' | 'completed' | 'overdue';
+  appraisal_due_on: string | null;
+  appraisal_cycle: string | null;
+  on_leave_today: boolean;
+  active: boolean;
+}
+
+export interface PayrollRunRow {
+  id: string;
+  school_id: string;
+  period_year: number;
+  period_month: number;
+  status: 'draft' | 'approved' | 'paid' | 'cancelled';
+  headcount: number;
+  total_pesewas: number;
+  run_by: string;
+  notes: string | null;
+  created_at: string;
+}
+
+export async function staffOverview(schoolId: string): Promise<StaffOverviewRow[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('staff_overview', { p_school: schoolId });
+  if (error) throw toAppError(error);
+  return (data ?? []) as StaffOverviewRow[];
+}
+
+export async function listPayrollRuns(schoolId: string): Promise<PayrollRunRow[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('payroll_runs')
+    .select('*')
+    .eq('school_id', schoolId)
+    .order('period_year', { ascending: false })
+    .order('period_month', { ascending: false })
+    .limit(36);
+  if (error) throw toAppError(error);
+  return (data ?? []) as PayrollRunRow[];
+}
+
+export async function runPayroll(year: number, month: number, notes?: string) {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('run_payroll', {
+    p_year: year,
+    p_month: month,
+    p_notes: notes ?? null,
+  });
+  if (error) throw toAppError(error);
+  return data as string;
+}
+
+// ---------------------------------------------------------------------------
+// Academic programs & exam moderation (migration 0012)
+// ---------------------------------------------------------------------------
+
+export interface AcademicProgramRow {
+  program_id: string;
+  division_name: string;
+  code: string;
+  department_head: string;
+  category: string;
+  syllabus_coverage_pct: number;
+  moderation_target_pct: number;
+  pass_benchmark_pct: number;
+  grant_allocation_pesewas: number;
+  moderation_status: 'pending' | 'verified' | 'follow_up';
+  flagged_gap: string;
+  review_id: string | null;
+  term_id: string | null;
+}
+
+export async function academicProgramOverview(schoolId: string): Promise<AcademicProgramRow[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('academic_program_overview', {
+    p_school: schoolId,
+  });
+  if (error) throw toAppError(error);
+  return (data ?? []) as AcademicProgramRow[];
+}
+
+export async function signOffModeration(reviewId: string) {
+  const supabase = getSupabase();
+  const { error } = await supabase.rpc('sign_off_moderation', { p_review: reviewId });
+  if (error) throw toAppError(error);
+}
+
+export async function saveProgramReview(input: {
+  programId: string;
+  syllabusCoveragePct: number;
+  moderationTargetPct?: number;
+  passBenchmarkPct?: number;
+  grantAllocationPesewas?: number;
+  notes?: string;
+}) {
+  const supabase = getSupabase();
+  const { error } = await supabase.rpc('save_program_review', {
+    p_program: input.programId,
+    p_syllabus_coverage_pct: input.syllabusCoveragePct,
+    p_moderation_target_pct: input.moderationTargetPct ?? 100,
+    p_pass_benchmark_pct: input.passBenchmarkPct ?? 50,
+    p_grant_allocation_pesewas: input.grantAllocationPesewas ?? 0,
+    p_notes: input.notes ?? null,
+  });
+  if (error) throw toAppError(error);
+}
+
+// ---------------------------------------------------------------------------
+// Item-level delegation & report-card release (migration 0012)
+// ---------------------------------------------------------------------------
+
+export async function delegateApprovalItem(input: {
+  delegateMembershipId: string;
+  itemKind: string;
+  itemId: string;
+  itemTitle: string;
+  startsOn: string;
+  endsOn: string;
+  reason: string;
+}) {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('delegate_approval_item', {
+    p_delegate_membership: input.delegateMembershipId,
+    p_item_kind: input.itemKind,
+    p_item_id: input.itemId,
+    p_item_title: input.itemTitle,
+    p_starts: input.startsOn,
+    p_ends: input.endsOn,
+    p_reason: input.reason,
+  });
+  if (error) throw toAppError(error);
+  return data as string;
+}
+
+export async function releaseReportCards(classId: string): Promise<number> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('release_report_cards', {
+    p_class: classId,
+  });
+  if (error) throw toAppError(error);
+  return (data as number) ?? 0;
 }

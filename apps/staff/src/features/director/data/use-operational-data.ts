@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import {
+  academicProgramOverview,
   budgetVsActual,
   listBudgetLines,
   listCashierSessions,
@@ -12,6 +13,7 @@ import {
   listReconciliations,
   listReportSchedules,
   staffDirectory,
+  staffOverview,
   type BudgetLineRow,
   type BudgetVsActualRow,
   type CashierSessionRow,
@@ -21,6 +23,7 @@ import {
 } from '@edutrack/api-client';
 import { useActiveSchool } from '../../../lib/active-school';
 import type {
+  AcademicProgramOverview,
   AdminChangeRequest,
   ApprovalDelegation,
   BudgetLine,
@@ -74,6 +77,7 @@ const DELEGATION_SCOPES = [
   'Routine & Medium Risk',
   'Finance & Refunds Only',
   'Academic & Leave Only',
+  'Item',
 ] as const;
 
 const DELEGATION_STATUS: Record<string, DelegationStatus> = {
@@ -95,6 +99,7 @@ export interface OperationalData {
   exportLogs: ExportLogRecord[] | null;
   changeRequests: AdminChangeRequest[] | null;
   staff: StaffMemberOverview[] | null;
+  academicPrograms: AcademicProgramOverview[] | null;
   leaveRequests: LeaveRequestItem[] | null;
   cashierSessions: CashierSession[] | null;
   reportSchedules: ReportScheduleRow[] | null;
@@ -177,6 +182,18 @@ export function useOperationalData(): OperationalData {
     enabled,
     ...stale,
   });
+  const staffOv = useQuery({
+    queryKey: ['director', 'ops', 'staff-overview', schoolId],
+    queryFn: () => staffOverview(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const programs = useQuery({
+    queryKey: ['director', 'ops', 'programs', schoolId],
+    queryFn: () => academicProgramOverview(schoolId!),
+    enabled,
+    ...stale,
+  });
 
   const dir: StaffDirectoryEntry[] = directory.data ?? [];
   const nameOfMembership = (membershipId: string) =>
@@ -242,6 +259,9 @@ export function useOperationalData(): OperationalData {
           reason: d.reason,
           status: DELEGATION_STATUS[d.status] ?? 'Scheduled',
           createdAt: fmtDateTime(d.created_at),
+          itemKind: d.item_kind ?? undefined,
+          itemId: d.item_id ?? undefined,
+          itemTitle: d.item_title ?? undefined,
         }))
       : null,
     notices: notices.data
@@ -281,20 +301,49 @@ export function useOperationalData(): OperationalData {
           status: 'Sent to Administrator' as const,
         }))
       : null,
-    staff: directory.data
-      ? dir
-          .filter((d) => d.status === 'active')
-          .map((d) => ({
-            id: `live-staff-${d.membership_id}`,
-            name: d.full_name,
-            department: '—',
-            role: roleOf(d.membership_id),
-            attendanceToday: 'Present' as const,
-            appraisalStatus: 'In Review' as const,
-            contractExpiry: '—',
-            expiringSoon: false,
-            monthlyPayroll: 0,
-          }))
+    staff: staffOv.data
+      ? staffOv.data.filter((s) => s.active).map((s) => ({
+          id: `live-staff-${s.membership_id}`,
+          name: s.full_name,
+          department: s.department || '—',
+          role: s.role_names || 'Staff',
+          attendanceToday: s.on_leave_today ? ('On Leave' as const) : ('Present' as const),
+          appraisalStatus:
+            s.appraisal_status === 'completed'
+              ? ('Completed' as const)
+              : s.appraisal_status === 'overdue'
+                ? ('Overdue' as const)
+                : ('In Review' as const),
+          contractExpiry: s.contract_end ? fmtDate(s.contract_end) : '—',
+          expiringSoon: s.contract_expiring_soon,
+          monthlyPayroll: cedis(s.monthly_salary_pesewas),
+        }))
+      : null,
+    academicPrograms: programs.data
+      ? programs.data.map((p) => ({
+          id: `live-prog-${p.program_id}`,
+          programId: p.program_id,
+          reviewId: p.review_id ?? undefined,
+          divisionName: p.division_name,
+          code: p.code,
+          departmentHead: p.department_head || '—',
+          category: (['STEM & Labs', 'Exam Cohort', 'Humanities', 'Computing & Math'] as const).includes(
+            p.category as never
+          )
+            ? (p.category as AcademicProgramOverview['category'])
+            : 'Humanities',
+          syllabusCoveragePct: Number(p.syllabus_coverage_pct) || 0,
+          moderationTargetPct: Number(p.moderation_target_pct) || 100,
+          passBenchmarkPct: Number(p.pass_benchmark_pct) || 50,
+          grantAllocation: cedis(p.grant_allocation_pesewas),
+          moderationStatus:
+            p.moderation_status === 'verified'
+              ? ('Verified' as const)
+              : p.moderation_status === 'follow_up'
+                ? ('Follow-Up Due' as const)
+                : ('Pending Sign-Off' as const),
+          flaggedGap: p.flagged_gap || '—',
+        }))
       : null,
     leaveRequests: leave.data
       ? leave.data.map((l) => ({

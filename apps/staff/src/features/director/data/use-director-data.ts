@@ -205,7 +205,8 @@ export function mapNotification(item: {
 
 export function mapClassPerformance(row: ClassPerformanceRow): ClassPerformance {
   return {
-    id: `live-cls-${row.class_name}`,
+    id: `live-cls-${row.class_id}`,
+    classId: row.class_id,
     className: row.class_name,
     gradeLead: row.grade_lead,
     students: row.students,

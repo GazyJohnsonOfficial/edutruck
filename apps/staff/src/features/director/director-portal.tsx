@@ -8,12 +8,15 @@ import {
   decideLeave,
   decideMarkCorrection,
   decideRefund,
+  delegateApprovalItem,
   logReportExport,
   markNotificationRead,
   rejectPayment,
+  releaseReportCards,
   reviewMarkSheet,
   revokeDelegation,
   sendNotice,
+  signOffModeration,
   upsertReportSchedule,
   verifyPayment,
   type ApprovalDecision,
@@ -655,6 +658,25 @@ export default function App() {
     setMfaPendingAction({
       title: `Delegate "${payload.item.title}" to ${payload.delegateName}`,
       onConfirm: () => {
+        const src = payload.item.source;
+        const delegate = ops.directory?.find(
+          (d) => d.full_name === payload.delegateName || d.full_name.includes(payload.delegateName)
+        );
+        if (src && delegate) {
+          void delegateApprovalItem({
+            delegateMembershipId: delegate.membership_id,
+            itemKind: src.kind,
+            itemId: src.id,
+            itemTitle: payload.item.title,
+            startsOn: payload.startDate.slice(0, 10),
+            endsOn: payload.endDate.slice(0, 10),
+            reason: payload.reason,
+          })
+            .then(refreshLiveData)
+            .catch((e) =>
+              showToast(e instanceof Error ? e.message : 'Delegation failed', 'error')
+            );
+        }
         const dateRange = `${payload.startDate} → ${payload.endDate}`;
         const logEntry: DelegationLogEntry = {
           id: `dlog-${Date.now()}`,
@@ -710,6 +732,19 @@ export default function App() {
       `Delegated to ${previousDelegate}`,
       'Returned to Proprietor queue'
     );
+    const liveDelegation = delegations.find(
+      (d) =>
+        d.itemTitle === req.title &&
+        (d.status === 'Active' || d.status === 'Scheduled') &&
+        d.id.startsWith('live-del-')
+    );
+    if (liveDelegation) {
+      void revokeDelegation(liveDelegation.id.replace('live-del-', ''))
+        .then(refreshLiveData)
+        .catch((e) =>
+          showToast(e instanceof Error ? e.message : 'Reclaim failed', 'error')
+        );
+    }
     setState((prev) => ({
       ...prev,
       approvals: prev.approvals.map((a) =>
@@ -724,7 +759,7 @@ export default function App() {
   };
 
   const handleRevokeDelegation = (delegationId: string) => {
-    const target = state.delegations.find((d) => d.id === delegationId);
+    const target = delegations.find((d) => d.id === delegationId);
     if (!target) return;
     setMfaPendingAction({
       title: `Revoke Away Delegation for ${target.delegateName}`,
@@ -769,6 +804,13 @@ export default function App() {
     setMfaPendingAction({
       title: `Release Override: ${cls.className} Report Cards`,
       onConfirm: () => {
+        if (cls.classId && activeSchoolId) {
+          void releaseReportCards(cls.classId)
+            .then(refreshLiveData)
+            .catch((e) =>
+              showToast(e instanceof Error ? e.message : 'Release failed', 'error')
+            );
+        }
         const audit = appendAuditEntry(
           `Authorized Report Card Release Override for ${cls.className}`,
           'Academic',
@@ -824,6 +866,13 @@ export default function App() {
     setMfaPendingAction({
       title: `Verify Exam Moderation Pack: ${program.divisionName}`,
       onConfirm: () => {
+        if (program.reviewId) {
+          void signOffModeration(program.reviewId)
+            .then(refreshLiveData)
+            .catch((e) =>
+              showToast(e instanceof Error ? e.message : 'Sign-off failed', 'error')
+            );
+        }
         const audit = appendAuditEntry(
           `Signed off exam moderation for ${program.divisionName}`,
           'Curriculum',
@@ -925,7 +974,7 @@ export default function App() {
       } else if (rep.category === 'Curriculum') {
         csvContent =
           'Division,Code,DepartmentHead,Category,SyllabusCoverage(%),ModerationTarget(%),PassBenchmark(%),GrantAllocation(GHS),ModerationStatus,Notes\n' +
-          state.academicPrograms
+          academicPrograms
             .map(
               (p) =>
                 `"${p.divisionName}","${p.code}","${p.departmentHead}","${p.category}",${p.syllabusCoveragePct},${p.moderationTargetPct},${p.passBenchmarkPct},${p.grantAllocation},"${p.moderationStatus}","${p.flaggedGap}"`
@@ -1170,7 +1219,7 @@ export default function App() {
         };
     }
   })();
-  const approvals = live.approvals ?? state.approvals;
+  const baseApprovals = live.approvals ?? state.approvals;
   const auditLogs = live.auditLogs ?? state.auditLogs;
   const notifications = live.notifications ?? state.notifications;
   const liveFeesChart = live.financeSeries ? mapFinanceSeriesToChart(live.financeSeries) : undefined;
@@ -1192,6 +1241,25 @@ export default function App() {
   const exportLogs = ops.exportLogs ?? state.exportLogs;
   const changeRequests = ops.changeRequests ?? state.changeRequests;
   const reports = mergeReportSchedules(state.reports, ops.reportSchedules);
+  const academicPrograms = ops.academicPrograms ?? state.academicPrograms;
+  // Surface item-level delegations recorded in approval_delegations onto the
+  // matching queue items (matched by the title captured at delegation time).
+  const approvals = baseApprovals.map((a) => {
+    if (a.delegatedTo || a.status !== 'Pending') return a;
+    const del = delegations.find(
+      (d) =>
+        d.itemTitle === a.title &&
+        (d.status === 'Active' || d.status === 'Scheduled') &&
+        d.itemId != null
+    );
+    if (!del) return a;
+    return {
+      ...a,
+      delegatedTo: del.delegateName,
+      delegatedDates: `${del.startDate} → ${del.endDate}`,
+      delegatedNote: del.reason,
+    };
+  });
   const pendingApprovalsCount = approvals.filter((a) => a.status === 'Pending').length;
   const unusualAlerts = auditLogs.filter((l) => l.unusual);
   const unusualAlertsCount = unusualAlerts.length;
@@ -1289,7 +1357,7 @@ export default function App() {
         return (
           <OperationsSnapshotColumn
             staff={staff}
-            academicPrograms={state.academicPrograms}
+            academicPrograms={academicPrograms}
             pettyCashBalance={state.pettyCashBalance}
             currency={state.currency}
             hideNumbers={state.hideNumbers}
@@ -1656,7 +1724,7 @@ export default function App() {
             <OperationsView
               staff={staff}
               leaveRequests={leaveRequests}
-              academicPrograms={state.academicPrograms}
+              academicPrograms={academicPrograms}
               currency={state.currency}
               hideNumbers={state.hideNumbers}
               onDecideLeave={handleDecideLeave}

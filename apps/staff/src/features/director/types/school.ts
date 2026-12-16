@@ -51,7 +51,8 @@ export type DelegationScope =
   | 'All Approvals'
   | 'Routine & Medium Risk'
   | 'Finance & Refunds Only'
-  | 'Academic & Leave Only';
+  | 'Academic & Leave Only'
+  | 'Item';
 
 export type DelegationStatus = 'Active' | 'Scheduled' | 'Ended' | 'Revoked';
 
@@ -66,6 +67,9 @@ export interface ApprovalDelegation {
   reason: string;
   status: DelegationStatus;
   createdAt: string;
+  itemKind?: string | undefined;
+  itemId?: string | undefined;
+  itemTitle?: string | undefined;
 }
 
 export interface DelegationLogEntry {
@@ -133,6 +137,7 @@ export interface AuditLogEntry {
 
 export interface ClassPerformance {
   id: string;
+  classId?: string | undefined;
   className: string;
   gradeLead: string;
   students: number;
@@ -215,6 +220,8 @@ export interface LeaveRequestItem {
 
 export interface AcademicProgramOverview {
   id: string;
+  programId?: string | undefined;
+  reviewId?: string | undefined;
   divisionName: string;
   code: string;
   departmentHead: string;

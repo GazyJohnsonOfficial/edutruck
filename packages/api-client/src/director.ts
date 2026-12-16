@@ -116,6 +116,7 @@ export async function academicOverview(schoolId: string): Promise<AcademicOvervi
 // ---------------------------------------------------------------------------
 
 export interface ClassPerformanceRow {
+  class_id: string;
   class_name: string;
   grade_lead: string;
   students: number;
