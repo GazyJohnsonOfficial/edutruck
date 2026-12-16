@@ -777,9 +777,11 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
               <div className="pointer-events-none absolute inset-x-0 top-4 bottom-24 flex flex-col justify-between">
                 {[100, 75, 50, 25, 0].map((tick) => (
                   <div key={tick} className="w-full border-t border-dashed border-black/[0.06] relative">
-                    <span className="hidden sm:inline-block -translate-y-2.5 text-[10.5px] text-[#999999] bg-white pr-1.5 tabular-nums">
-                      {hideNumbers ? '••' : formatCompactMoney(deptMaxScale * (tick / 100), currency)}
-                    </span>
+                    {deptTotalBudget > 0 && (
+                      <span className="hidden sm:inline-block -translate-y-2.5 text-[10.5px] text-[#999999] bg-white pr-1.5 tabular-nums">
+                        {hideNumbers ? '••' : formatCompactMoney(deptMaxScale * (tick / 100), currency)}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
