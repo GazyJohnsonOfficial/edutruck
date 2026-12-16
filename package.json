@@ -16,7 +16,9 @@
     "format:check": "prettier --check .",
     "check:no-service-key": "node scripts/check-no-service-key.mjs",
     "check:bundle-budget": "node scripts/check-bundle-budget.mjs",
-    "prepare": "husky"
+    "prepare": "husky",
+    "db:local": "node scripts/db-local.mjs",
+    "db:dev": "node scripts/dev-stack.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "^19.6.0",

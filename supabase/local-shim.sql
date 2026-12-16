@@ -68,13 +68,31 @@ create table if not exists auth.identities (
 
 create or replace function auth.uid() returns uuid
 language sql stable as $$
-  select nullif(current_setting('app.user_id', true), '')::uuid
+  select coalesce(
+    nullif(current_setting('app.user_id', true), '')::uuid,
+    nullif(current_setting('request.jwt.claim.sub', true), '')::uuid,
+    (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid
+  )
 $$;
 
 create or replace function auth.jwt() returns jsonb
 language sql stable as $$
-  select coalesce(nullif(current_setting('app.jwt', true), '')::jsonb, '{}'::jsonb)
+  select coalesce(
+    nullif(current_setting('app.jwt', true), '')::jsonb,
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb,
+    '{}'::jsonb
+  )
 $$;
+
+-- PostgREST login role (dev-stack only): connects, then `set role`s to the
+-- role named in the JWT `role` claim. NOINHERIT so privileges come only via
+-- explicit SET ROLE, matching Supabase's authenticator.
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'authenticator') then
+    create role authenticator login noinherit password 'edutrack-dev-authenticator';
+  end if;
+end $$;
+grant anon, authenticated, service_role to authenticator;
 
 -- storage schema (minimal: buckets + objects + foldername) ---------------------
 create schema if not exists storage;

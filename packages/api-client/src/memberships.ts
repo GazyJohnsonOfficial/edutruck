@@ -16,20 +16,42 @@ export async function listMyMemberships(): Promise<ActiveMembership[]> {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError) throw toAppError(userError);
 
-  const { data, error } = await supabase
+  const { data: memberships, error } = await supabase
     .from('school_memberships')
-    .select('id, school_id, user_id, status, schools(id, name, slug, status, timezone, currency, settings), membership_roles(roles(id, key, name))')
+    .select('id, school_id, user_id, status')
     .eq('user_id', userData.user.id)
     .eq('status', 'active');
   if (error) throw toAppError(error);
+  const rows = memberships ?? [];
+  if (!rows.length) return [];
 
-  return (data ?? []).map((row) => {
-    const school = Array.isArray(row.schools) ? row.schools[0] : row.schools;
-    const roles = (row.membership_roles ?? [])
-      .map((mr) => mr.roles)
-      .flat()
-      .filter((r): r is { id: string; key: string; name: string } => r != null);
-    return {
+  const schoolIds = [...new Set(rows.map((m) => m.school_id))];
+  const membershipIds = rows.map((m) => m.id);
+  const [{ data: schools }, { data: membershipRoles }] = await Promise.all([
+    supabase.from('schools').select('*').in('id', schoolIds),
+    supabase.from('membership_roles').select('membership_id, role_id').in('membership_id', membershipIds),
+  ]);
+  if (!schools?.length) return [];
+
+  const roleIds = [...new Set((membershipRoles ?? []).map((mr) => mr.role_id))];
+  const { data: roles } = roleIds.length
+    ? await supabase.from('roles').select('id, key, name').in('id', roleIds)
+    : { data: [] };
+  const schoolById = new Map(schools.map((s) => [s.id, s]));
+  const roleById = new Map((roles ?? []).map((r) => [r.id, r]));
+  const rolesByMembership = new Map<string, { id: string; key: string; name: string }[]>();
+  for (const mr of membershipRoles ?? []) {
+    const role = roleById.get(mr.role_id);
+    if (!role) continue;
+    const list = rolesByMembership.get(mr.membership_id) ?? [];
+    list.push(role);
+    rolesByMembership.set(mr.membership_id, list);
+  }
+
+  return rows.flatMap((row) => {
+    const school = schoolById.get(row.school_id);
+    if (!school) return [];
+    return [{
       membership: membershipSchema.parse({
         id: row.id,
         school_id: row.school_id,
@@ -37,8 +59,10 @@ export async function listMyMemberships(): Promise<ActiveMembership[]> {
         status: row.status,
       }),
       school: schoolSchema.parse(school),
-      roles: roles.map((r) => roleSchema.pick({ id: true, key: true, name: true }).parse(r)),
-    };
+      roles: (rolesByMembership.get(row.id) ?? []).map((r) =>
+        roleSchema.pick({ id: true, key: true, name: true }).parse(r)
+      ),
+    }];
   });
 }
 

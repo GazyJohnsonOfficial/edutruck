@@ -29,3 +29,12 @@ postgres/admin/edutrack).
 - `node scripts/db-local.mjs migrate|verify|reset`
 - This verifies schema/RLS/RPCs only — the apps still need real Supabase for
   Auth/Realtime/Storage.
+
+## Local dev stack (no Docker)
+`pnpm db:dev` (`scripts/dev-stack.mjs`) serves a Supabase-compatible API on
+`http://127.0.0.1:54321`: `/auth/v1` (GoTrue subset: password login, refresh,
+user, logout, recover) + `/rest/v1` (PostgREST subset: table CRUD + RPC).
+It connects as `authenticator` and SET ROLEs per JWT, so real RLS applies.
+Writes `apps/*/.env.local` with `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY`
+— restart vite after first run. Seed logins: `director@school-a.test`,
+`admin@school-a.test`, `teacher@school-a.test`, etc., password `DemoPass123!`.
