@@ -46,6 +46,9 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
   onToggleCustomize,
 }) => {
   const { salutation, Icon } = getTimeGreeting();
+  const termLabel = [currentTerm, academicYear]
+    .filter((v) => v && v !== '—')
+    .join(' · ');
   const formattedDate = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
     month: 'short',
@@ -99,10 +102,12 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
           <div>
             <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-[#7A7A7A]">
               <span>{formattedDate}</span>
-              <span aria-hidden="true">·</span>
-              <span className="text-[#FF6A1A] font-semibold">
-                {currentTerm} · {academicYear}
-              </span>
+              {termLabel && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-[#FF6A1A] font-semibold">{termLabel}</span>
+                </>
+              )}
               {activeDelegation && (
                 <>
                   <span aria-hidden="true">·</span>

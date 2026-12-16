@@ -294,15 +294,15 @@ export interface SchoolSettingsSnapshot {
   attendanceTargetPct: number;
   gradingScheme: { grade: string; range: string; remark: string }[];
   feePolicy: {
-    gracePeriodDays: number;
-    latePenaltyPct: number;
-    siblingDiscountPct: number;
-    bursarDailyCashLimit: number;
+    gracePeriodDays: number | null;
+    latePenaltyPct: number | null;
+    siblingDiscountPct: number | null;
+    bursarDailyCashLimit: number | null;
   };
   branding: {
-    primaryColor: string;
-    accentColor: string;
-    crestLabel: string;
+    primaryColor: string | null;
+    accentColor: string | null;
+    crestLabel: string | null;
   };
 }
 

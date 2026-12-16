@@ -394,9 +394,9 @@ export function useOperationalData(): OperationalData {
     schoolSettings: settings.data
       ? {
           schoolName: settings.data.school_name,
-          motto: settings.data.motto,
-          academicYear: settings.data.academic_year,
-          currentTerm: settings.data.current_term,
+          motto: settings.data.motto || '—',
+          academicYear: settings.data.academic_year || '—',
+          currentTerm: settings.data.current_term || '—',
           termDates: settings.data.term_dates,
           nextHoliday: settings.data.next_break,
           attendanceTargetPct: settings.data.attendance_target_pct,

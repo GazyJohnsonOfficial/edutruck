@@ -135,12 +135,12 @@ const LIVE_EMPTY_SETTINGS: SchoolSettingsSnapshot = {
   attendanceTargetPct: 95,
   gradingScheme: [],
   feePolicy: {
-    gracePeriodDays: 0,
-    latePenaltyPct: 0,
-    siblingDiscountPct: 0,
-    bursarDailyCashLimit: 0,
+    gracePeriodDays: null,
+    latePenaltyPct: null,
+    siblingDiscountPct: null,
+    bursarDailyCashLimit: null,
   },
-  branding: { primaryColor: '#191919', accentColor: '#FF6A1A', crestLabel: '—' },
+  branding: { primaryColor: null, accentColor: null, crestLabel: '—' },
 };
 
 interface PersistedState {

@@ -344,33 +344,55 @@ export const RolesAndSettingsReadOnlyView: React.FC<RolesAndSettingsReadOnlyProp
                   Fee Policy & Branding
                 </div>
                 <div className="text-[#555555]">
-                  Grace Period: {schoolSettings.feePolicy.gracePeriodDays} days · Late fee:{' '}
-                  {schoolSettings.feePolicy.latePenaltyPct}%
+                  Grace Period:{' '}
+                  {schoolSettings.feePolicy.gracePeriodDays != null
+                    ? `${schoolSettings.feePolicy.gracePeriodDays} days`
+                    : '—'}{' '}
+                  · Late fee:{' '}
+                  {schoolSettings.feePolicy.latePenaltyPct != null
+                    ? `${schoolSettings.feePolicy.latePenaltyPct}%`
+                    : '—'}
                 </div>
                 <div className="text-[#555555]">
-                  Sibling Discount: {schoolSettings.feePolicy.siblingDiscountPct}% · Bursar Cash Cap:{' '}
-                  GH₵{schoolSettings.feePolicy.bursarDailyCashLimit.toLocaleString()}
+                  Sibling Discount:{' '}
+                  {schoolSettings.feePolicy.siblingDiscountPct != null
+                    ? `${schoolSettings.feePolicy.siblingDiscountPct}%`
+                    : '—'}{' '}
+                  · Bursar Cash Cap:{' '}
+                  {schoolSettings.feePolicy.bursarDailyCashLimit != null
+                    ? `GH₵${schoolSettings.feePolicy.bursarDailyCashLimit.toLocaleString()}`
+                    : '—'}
                 </div>
                 <div className="text-[#555555]">
                   School: {schoolSettings.schoolName} · &ldquo;{schoolSettings.motto}&rdquo;
                 </div>
-                <div className="flex items-center gap-3 pt-1 text-[12px] text-[#555555]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span
-                      className="w-3 h-3 rounded-full border border-black/10"
-                      style={{ backgroundColor: schoolSettings.branding.primaryColor }}
-                    />
-                    Primary
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span
-                      className="w-3 h-3 rounded-full border border-black/10"
-                      style={{ backgroundColor: schoolSettings.branding.accentColor }}
-                    />
-                    Accent
-                  </span>
-                  <span className="truncate">{schoolSettings.branding.crestLabel}</span>
-                </div>
+                {(schoolSettings.branding.primaryColor ||
+                  schoolSettings.branding.accentColor ||
+                  schoolSettings.branding.crestLabel) && (
+                  <div className="flex items-center gap-3 pt-1 text-[12px] text-[#555555]">
+                    {schoolSettings.branding.primaryColor && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          className="w-3 h-3 rounded-full border border-black/10"
+                          style={{ backgroundColor: schoolSettings.branding.primaryColor }}
+                        />
+                        Primary
+                      </span>
+                    )}
+                    {schoolSettings.branding.accentColor && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          className="w-3 h-3 rounded-full border border-black/10"
+                          style={{ backgroundColor: schoolSettings.branding.accentColor }}
+                        />
+                        Accent
+                      </span>
+                    )}
+                    {schoolSettings.branding.crestLabel && (
+                      <span className="truncate">{schoolSettings.branding.crestLabel}</span>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 

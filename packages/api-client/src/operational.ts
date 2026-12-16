@@ -612,12 +612,16 @@ export interface SchoolSettingsOverview {
   attendance_target_pct: number;
   grading_scheme: { grade: string; range_txt: string; remark: string; sort_key: number }[];
   fee_policy: {
-    grace_period_days: number;
-    late_penalty_pct: number;
-    sibling_discount_pct: number;
-    bursar_daily_cash_limit: number;
+    grace_period_days: number | null;
+    late_penalty_pct: number | null;
+    sibling_discount_pct: number | null;
+    bursar_daily_cash_limit: number | null;
   };
-  branding: { primary_color: string; accent_color: string; crest_label: string };
+  branding: {
+    primary_color: string | null;
+    accent_color: string | null;
+    crest_label: string | null;
+  };
 }
 
 export interface PettyCashSummary {

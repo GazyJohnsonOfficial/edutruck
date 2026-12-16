@@ -248,7 +248,11 @@ export const AcademicOverviewView: React.FC<AcademicOverviewProps> = ({
                 {filteredClasses.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-10 text-center text-[#777777]">
-                      <p className="text-[13px]">No classes match your current search or status filter.</p>
+                      <p className="text-[13px]">
+                        {classes.length === 0
+                          ? 'No classes set up for this school yet.'
+                          : 'No classes match your current search or status filter.'}
+                      </p>
                       {(searchQuery || statusFilter !== 'All') && (
                         <button
                           type="button"
@@ -385,7 +389,12 @@ export const AcademicOverviewView: React.FC<AcademicOverviewProps> = ({
               Term-on-Term Academic Trends
             </h3>
             <div className="space-y-2.5">
-              {trends.map((t) => (
+              {trends.length === 0 ? (
+                <p className="py-4 text-center text-[12.5px] text-[#777777]">
+                  No academic terms configured yet.
+                </p>
+              ) : (
+                trends.map((t) => (
                 <div key={t.term} className="p-3 rounded-2xl bg-[#F8F8F8]">
                   <div className="flex items-center justify-between text-[12.5px]">
                     <span className="font-semibold text-[#171717]">{t.term}</span>
@@ -398,7 +407,8 @@ export const AcademicOverviewView: React.FC<AcademicOverviewProps> = ({
                     <span>Attendance: {t.attendance}%</span>
                   </div>
                 </div>
-              ))}
+                ))
+              )}
             </div>
           </section>
 
@@ -410,6 +420,13 @@ export const AcademicOverviewView: React.FC<AcademicOverviewProps> = ({
               <span className="text-[11.5px] text-[#777777]">Read-only</span>
             </div>
             <div className="space-y-2.5">
+              {missingClasses.length === 0 && (
+                <p className="py-4 text-center text-[12.5px] text-[#777777]">
+                  {classes.length === 0
+                    ? 'No classes set up for this school yet.'
+                    : 'No missing mark sheets.'}
+                </p>
+              )}
               {missingClasses.map((cls) => (
                 <div
                   key={cls.id}

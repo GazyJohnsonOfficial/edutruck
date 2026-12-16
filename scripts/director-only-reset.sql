@@ -2,8 +2,9 @@
 -- Wipes ALL school data and every user except director@school-a.test.
 -- Keeps: auth.users/profiles/membership chain for the director, the
 -- Great Step Academy school row, global catalogs (permissions, roles,
--- role_permissions) and school config (academic calendar, levels,
--- feature flags, school settings).
+-- role_permissions) and school feature flags. Academic calendar, levels,
+-- grading schemes and fee/branding settings are NOT kept — they are
+-- school configuration the owner has not defined yet.
 
 begin;
 
@@ -46,6 +47,16 @@ delete from academic_years where school_id = 'bbbbbbbb-0000-0000-0000-0000000000
 delete from terms where school_id = 'bbbbbbbb-0000-0000-0000-000000000002'::uuid;
 delete from levels where school_id = 'bbbbbbbb-0000-0000-0000-000000000002'::uuid;
 delete from schools where id = 'bbbbbbbb-0000-0000-0000-000000000002'::uuid;
+
+-- 3b. Great Step Academy's seeded academic structure (years, terms, levels)
+-- and any leftover grading schemes — none of it was owner-configured.
+delete from terms where school_id = 'aaaaaaaa-0000-0000-0000-000000000001'::uuid;
+delete from academic_years where school_id = 'aaaaaaaa-0000-0000-0000-000000000001'::uuid;
+delete from grading_bands where scheme_id in (
+  select id from grading_schemes where school_id = 'aaaaaaaa-0000-0000-0000-000000000001'::uuid
+);
+delete from grading_schemes where school_id = 'aaaaaaaa-0000-0000-0000-000000000001'::uuid;
+delete from levels where school_id = 'aaaaaaaa-0000-0000-0000-000000000001'::uuid;
 
 -- 4. Finally the non-director auth users.
 delete from auth.users where id <> '11111111-1111-1111-1111-111111111111'::uuid;
