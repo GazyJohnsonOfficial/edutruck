@@ -8,7 +8,6 @@ import {
   ShieldCheck,
   Laptop,
   Smartphone,
-  Lock,
   Bell,
   Download,
   RotateCcw,
@@ -246,15 +245,6 @@ export const RolesAndSettingsReadOnlyView: React.FC<RolesAndSettingsReadOnlyProp
 
   return (
     <div className="space-y-4">
-      <div className="rounded-[18px] bg-[#FFF8F3] border border-[#FF6A1A]/20 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 text-[12.5px] text-[#7C2D12]">
-          <Lock className="w-4 h-4 text-[#FF6A1A] shrink-0" />
-          <span>
-            Read-Only Governance View: Roles, calendar, grading scheme, fee policy, and branding are maintained by the System Administrator. Submit formal change requests below.
-          </span>
-        </div>
-      </div>
-
       {/* Roles & Access (Read-Only) */}
       {showRoles && (
         <section className="bg-white rounded-[24px] p-6 border border-black/[0.03]">

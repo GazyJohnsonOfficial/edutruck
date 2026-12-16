@@ -29,19 +29,6 @@ import type {
   TimeframeOption} from '../types/school';
 import { AnimatedMoney, AnimatedNumber } from './AnimatedNumber';
 
-/* ─── Separation-of-Duties Banner ─── */
-const OversightGuardrailBanner: React.FC<{ message: string }> = ({ message }) => (
-  <div className="mb-4 rounded-[18px] bg-[#FFF8F3] border border-[#FF6A1A]/20 px-4 py-3 flex items-center justify-between gap-3">
-    <div className="flex items-center gap-2.5 text-[12.5px] text-[#7C2D12]">
-      <Lock className="w-4 h-4 text-[#FF6A1A] shrink-0" />
-      <span>{message}</span>
-    </div>
-    <span className="hidden sm:inline text-[11.5px] font-semibold text-[#C2410C] shrink-0">
-      See Everything · Change Little
-    </span>
-  </div>
-);
-
 /* ─── 1. Academic Overview Page ─── */
 interface AcademicOverviewProps {
   classes: ClassPerformance[];
@@ -96,8 +83,6 @@ export const AcademicOverviewView: React.FC<AcademicOverviewProps> = ({
 
   return (
     <div className="space-y-4">
-      <OversightGuardrailBanner message="Academic Oversight (Read & Override Only): Subject teachers enter and edit marks. You can inspect rankings, monitor missing mark sheets, and authorize report card release overrides." />
-
       {/* Top Academic Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-[22px] p-5 border border-black/[0.03]">
@@ -610,7 +595,7 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
 
   return (
     <div className="space-y-4">
-      <OversightGuardrailBanner message="Finance Oversight (Read & Sign-Off Only): Bursar and cashiers record tuition receipts. You inspect collections by day/week/term, arrears, discounts & refunds, cashier shifts, and approve purchases above GH₵2,500." />
+      {/* Finance content */}
 
       {/* Section Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">
