@@ -16,7 +16,7 @@
  * Usage: node scripts/dev-stack.mjs   (then set VITE_SUPABASE_URL=http://127.0.0.1:54321)
  */
 import { createServer } from 'node:http';
-import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
+import { createHmac, timingSafeEqual, randomUUID, randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -84,12 +84,20 @@ const issueSession = async (userId) => {
   const u = rows[0];
   if (!u) throw new Error('user not found');
   const now = Math.floor(Date.now() / 1000);
+  
+  // Check if user has MFA enrolled
+  const { rows: factors } = await authDb.query(
+    `select id from auth.mfa_factors where user_id = $1 and factor_type = 'totp'`,
+    [userId],
+  );
+  const hasMfa = factors.length > 0;
+  
   const access = signJwt({
     iss: 'edutrack-dev',
     sub: u.id,
     aud: 'authenticated',
     role: 'authenticated',
-    aal: 'aal2', // dev stack attests MFA so sensitive permissions resolve
+    aal: hasMfa ? 'aal1' : 'aal1', // Start with aal1, upgrade after MFA verify
     email: u.email,
     app_metadata: u.raw_app_meta_data ?? {},
     user_metadata: u.raw_user_meta_data ?? {},
@@ -131,6 +139,96 @@ const verifyRefresh = (token) => {
   } catch {
     return null;
   }
+};
+
+// ---------------------------------------------------------------------------
+// TOTP (Time-based One-Time Password) implementation
+// ---------------------------------------------------------------------------
+const base32Encode = (buffer) => {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0;
+  let value = 0;
+  let output = '';
+  for (let i = 0; i < buffer.length; i++) {
+    value = (value << 8) | buffer[i];
+    bits += 8;
+    while (bits >= 5) {
+      output += alphabet[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) {
+    output += alphabet[(value << (5 - bits)) & 31];
+  }
+  return output;
+};
+
+const base32Decode = (str) => {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0;
+  let value = 0;
+  const output = [];
+  for (let i = 0; i < str.length; i++) {
+    const idx = alphabet.indexOf(str[i].toUpperCase());
+    if (idx === -1) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      output.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(output);
+};
+
+const generateTotpSecret = () => {
+  const buffer = randomBytes(20);
+  return base32Encode(buffer);
+};
+
+const generateTotp = (secret, timeStep = 30, digits = 6) => {
+  const key = base32Decode(secret);
+  const time = Math.floor(Date.now() / 1000 / timeStep);
+  const timeBuffer = Buffer.alloc(8);
+  timeBuffer.writeBigUInt64BE(BigInt(time));
+  
+  const hmac = createHmac('sha1', key);
+  hmac.update(timeBuffer);
+  const hash = hmac.digest();
+  
+  const offset = hash[hash.length - 1] & 0xf;
+  const code = ((hash[offset] & 0x7f) << 24 |
+                (hash[offset + 1] & 0xff) << 16 |
+                (hash[offset + 2] & 0xff) << 8 |
+                (hash[offset + 3] & 0xff)) % Math.pow(10, digits);
+  
+  return code.toString().padStart(digits, '0');
+};
+
+const verifyTotp = (secret, code, timeStep = 30, digits = 6, window = 1) => {
+  const currentTime = Math.floor(Date.now() / 1000 / timeStep);
+  
+  for (let i = -window; i <= window; i++) {
+    const testTime = currentTime + i;
+    const timeBuffer = Buffer.alloc(8);
+    timeBuffer.writeBigUInt64BE(BigInt(testTime));
+    
+    const key = base32Decode(secret);
+    const hmac = createHmac('sha1', key);
+    hmac.update(timeBuffer);
+    const hash = hmac.digest();
+    
+    const offset = hash[hash.length - 1] & 0xf;
+    const testCode = ((hash[offset] & 0x7f) << 24 |
+                      (hash[offset + 1] & 0xff) << 16 |
+                      (hash[offset + 2] & 0xff) << 8 |
+                      (hash[offset + 3] & 0xff)) % Math.pow(10, digits);
+    
+    if (testCode.toString().padStart(digits, '0') === code) {
+      return true;
+    }
+  }
+  return false;
 };
 
 // ---------------------------------------------------------------------------
@@ -246,8 +344,187 @@ async function handleAuth(req, res, url) {
     return json(res, 200, { ...session.user });
   }
 
-  // MFA + invite/verify flows are not implemented in the dev shim.
-  if (path.startsWith('/factors')) return json(res, 200, []);
+  // MFA endpoints
+  if (path === '/factors' && req.method === 'GET') {
+    const claims = bearer(req) ? verifyJwt(bearer(req)) : null;
+    if (!claims?.sub) return gotrueError(res, 401, 'invalid JWT', 'bad_jwt');
+    
+    const { rows } = await authDb.query(
+      `select id, factor_type, friendly_name, created_at, updated_at
+         from auth.mfa_factors where user_id = $1`,
+      [claims.sub],
+    );
+    
+    return json(res, 200, {
+      totp: rows.map(r => ({
+        id: r.id,
+        friendly_name: r.friendly_name,
+        factor_type: r.factor_type,
+        status: 'verified',
+        created_at: r.created_at,
+        updated_at: r.updated_at,
+      })),
+    });
+  }
+
+  if (path === '/factors' && req.method === 'POST') {
+    const claims = bearer(req) ? verifyJwt(bearer(req)) : null;
+    if (!claims?.sub) return gotrueError(res, 401, 'invalid JWT', 'bad_jwt');
+    
+    const body = await readBody(req);
+    const factorType = body.factor_type ?? 'totp';
+    
+    if (factorType !== 'totp') {
+      return gotrueError(res, 400, 'Only TOTP is supported in dev stack', 'unsupported_factor_type');
+    }
+    
+    // Check if user already has a TOTP factor
+    const { rows: existing } = await authDb.query(
+      `select id from auth.mfa_factors where user_id = $1 and factor_type = 'totp'`,
+      [claims.sub],
+    );
+    
+    if (existing.length > 0) {
+      return gotrueError(res, 400, 'TOTP factor already exists', 'factor_exists');
+    }
+    
+    const secret = generateTotpSecret();
+    const { rows } = await authDb.query(
+      `insert into auth.mfa_factors (user_id, factor_type, secret, friendly_name)
+       values ($1, $2, $3, $4)
+       returning id, created_at, updated_at`,
+      [claims.sub, factorType, secret, body.friendly_name ?? 'Authenticator App'],
+    );
+    
+    // Generate QR code data (simplified - in production would use a QR library)
+    const qrCode = `otpauth://totp/EduTrack:${claims.sub}?secret=${secret}&issuer=EduTrack`;
+    
+    return json(res, 200, {
+      id: rows[0].id,
+      type: 'totp',
+      totp: {
+        qr_code: qrCode,
+        secret: secret,
+        uri: qrCode,
+      },
+    });
+  }
+
+  if (path.startsWith('/factors/') && req.method === 'DELETE') {
+    const claims = bearer(req) ? verifyJwt(bearer(req)) : null;
+    if (!claims?.sub) return gotrueError(res, 401, 'invalid JWT', 'bad_jwt');
+    
+    const factorId = path.replace('/factors/', '');
+    const { rowCount } = await authDb.query(
+      `delete from auth.mfa_factors where id = $1 and user_id = $2`,
+      [factorId, claims.sub],
+    );
+    
+    if (rowCount === 0) {
+      return gotrueError(res, 404, 'Factor not found', 'factor_not_found');
+    }
+    
+    return json(res, 200, { id: factorId });
+  }
+
+  if (path.startsWith('/factors/') && path.endsWith('/challenge') && req.method === 'POST') {
+    const claims = bearer(req) ? verifyJwt(bearer(req)) : null;
+    if (!claims?.sub) return gotrueError(res, 401, 'invalid JWT', 'bad_jwt');
+    
+    const factorId = path.replace('/factors/', '').replace('/challenge', '');
+    const { rows } = await authDb.query(
+      `select id from auth.mfa_factors where id = $1 and user_id = $2`,
+      [factorId, claims.sub],
+    );
+    
+    if (rows.length === 0) {
+      return gotrueError(res, 404, 'Factor not found', 'factor_not_found');
+    }
+    
+    // Generate a challenge ID (in production would be stored and expire)
+    const challengeId = randomUUID();
+    
+    return json(res, 200, {
+      id: challengeId,
+      expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(), // 5 minutes
+    });
+  }
+
+  if (path.startsWith('/factors/') && path.endsWith('/verify') && req.method === 'POST') {
+    const claims = bearer(req) ? verifyJwt(bearer(req)) : null;
+    if (!claims?.sub) return gotrueError(res, 401, 'invalid JWT', 'bad_jwt');
+    
+    const factorId = path.replace('/factors/', '').replace('/verify', '');
+    const body = await readBody(req);
+    const code = body.code;
+    
+    if (!code || code.length !== 6) {
+      return gotrueError(res, 400, 'Invalid code format', 'invalid_code');
+    }
+    
+    const { rows } = await authDb.query(
+      `select secret from auth.mfa_factors where id = $1 and user_id = $2`,
+      [factorId, claims.sub],
+    );
+    
+    if (rows.length === 0) {
+      return gotrueError(res, 404, 'Factor not found', 'factor_not_found');
+    }
+    
+    const isValid = verifyTotp(rows[0].secret, code);
+    
+    if (!isValid) {
+      return gotrueError(res, 400, 'Invalid TOTP code', 'invalid_totp');
+    }
+    
+    // Issue an aal2 session
+    const session = await issueSession(claims.sub);
+    // Upgrade the JWT to aal2
+    const now = Math.floor(Date.now() / 1000);
+    const upgradedToken = signJwt({
+      iss: 'edutrack-dev',
+      sub: claims.sub,
+      aud: 'authenticated',
+      role: 'authenticated',
+      aal: 'aal2',
+      email: claims.email,
+      app_metadata: claims.app_metadata ?? {},
+      user_metadata: claims.user_metadata ?? {},
+      iat: now,
+      exp: now + ACCESS_TTL,
+    });
+    
+    return json(res, 200, {
+      ...session,
+      access_token: upgradedToken,
+    });
+  }
+
+  // Admin: create auth user (for invite flow) - simplified for dev
+  if (path === '/admin/users' && req.method === 'POST') {
+    const claims = bearer(req) ? verifyJwt(bearer(req)) : null;
+    if (!claims?.sub) return gotrueError(res, 401, 'invalid JWT', 'bad_jwt');
+    
+    const body = await readBody(req);
+    const { email, password, full_name } = body;
+    
+    if (!email || !password) {
+      return gotrueError(res, 400, 'email and password are required', 'missing_fields');
+    }
+    
+    const userId = randomUUID();
+    
+    // Create auth user
+    await authDb.query(
+      `insert into auth.users (id, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+       values ($1, $2, crypt($3, gen_salt('bf')), now(), $4, $5, now(), now())`,
+      [userId, email, password, JSON.stringify({ provider: 'email' }), JSON.stringify({ full_name: full_name ?? '' })],
+    );
+    
+    return json(res, 200, { id: userId, email });
+  }
+
+  // Other auth endpoints not implemented
   return gotrueError(res, 404, `auth endpoint not implemented: ${req.method} ${path}`, 'not_found');
 }
 
@@ -396,7 +673,16 @@ async function handleRest(req, res, url, claims) {
       const args = Object.entries(body ?? {});
       for (const [k] of args) if (!IDENT.test(k)) throw new Error(`invalid arg name: ${k}`);
       const argSql = args.map(([k], i) => `${k} => $${i + 1}`).join(', ');
-      const argVals = args.map(([, v]) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : v));
+      const argVals = args.map(([, v]) => {
+        if (v !== null && typeof v === 'object') {
+          // Handle arrays - convert to Postgres array format
+          if (Array.isArray(v)) {
+            return `{${v.map(item => `"${item}"`).join(',')}}`;
+          }
+          return JSON.stringify(v);
+        }
+        return v;
+      });
       const info = await fnReturnType(fn);
       const scalarJson = !info.proretset && (info.rt === 'json' || info.rt === 'jsonb');
       const out = await withIdentity(claims, async (client) => {
