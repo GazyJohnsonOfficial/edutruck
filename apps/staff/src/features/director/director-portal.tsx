@@ -23,6 +23,7 @@ import {
 } from '@edutrack/api-client';
 import { useDirectorData, mapFinanceSeriesToChart } from './data/use-director-data';
 import { mergeReportSchedules, useOperationalData } from './data/use-operational-data';
+import { useAccountData } from './data/use-account-data';
 import { useActiveSchool } from '../../lib/active-school';
 import {
   Calendar,
@@ -318,6 +319,7 @@ export default function App() {
      when there is no active school or the queries fail. */
   const live = useDirectorData();
   const ops = useOperationalData();
+  const account = useAccountData();
   const activeSchoolId = useActiveSchool((s) => s.schoolId);
   const queryClient = useQueryClient();
   const refreshLiveData = () =>
@@ -400,7 +402,7 @@ export default function App() {
     after: string
   ): AuditLogEntry => ({
     id: `aud-${Date.now()}`,
-    who: state.directorProfile.fullName,
+    who: directorProfile.fullName,
     role: 'Proprietor / Director',
     what,
     category,
@@ -610,7 +612,7 @@ export default function App() {
           payload.startDate <= '2026-12-16' ? 'Active' : 'Scheduled';
         const newDelegation: ApprovalDelegation = {
           id: `del-${Date.now()}`,
-          delegator: state.directorProfile.fullName,
+          delegator: directorProfile.fullName,
           delegateName: payload.delegateName,
           delegateRole: payload.delegateRole,
           startDate: payload.startDate,
@@ -623,7 +625,7 @@ export default function App() {
         const logEntry: DelegationLogEntry = {
           id: `dlog-${Date.now()}`,
           action: 'Delegation Created',
-          actor: state.directorProfile.fullName,
+          actor: directorProfile.fullName,
           delegateName: `${payload.delegateName} (${payload.delegateRole})`,
           dateRange: `${payload.startDate} → ${payload.endDate}`,
           scopeOrItem: payload.scope,
@@ -681,7 +683,7 @@ export default function App() {
         const logEntry: DelegationLogEntry = {
           id: `dlog-${Date.now()}`,
           action: 'Item Delegated',
-          actor: state.directorProfile.fullName,
+          actor: directorProfile.fullName,
           delegateName: `${payload.delegateName} (${payload.delegateRole})`,
           dateRange,
           scopeOrItem: payload.item.title,
@@ -719,7 +721,7 @@ export default function App() {
     const logEntry: DelegationLogEntry = {
       id: `dlog-${Date.now()}`,
       action: 'Delegation Reclaimed',
-      actor: state.directorProfile.fullName,
+      actor: directorProfile.fullName,
       delegateName: previousDelegate,
       dateRange: req.delegatedDates ?? 'Immediate',
       scopeOrItem: req.title,
@@ -774,7 +776,7 @@ export default function App() {
         const logEntry: DelegationLogEntry = {
           id: `dlog-${Date.now()}`,
           action: 'Delegation Revoked',
-          actor: state.directorProfile.fullName,
+          actor: directorProfile.fullName,
           delegateName: `${target.delegateName} (${target.delegateRole})`,
           dateRange: `${target.startDate} → ${target.endDate}`,
           scopeOrItem: target.scope,
@@ -905,7 +907,7 @@ export default function App() {
     const logEntry: ExportLogRecord = {
       id: `ex-${Date.now()}`,
       reportTitle: title,
-      exportedBy: state.directorProfile.fullName,
+      exportedBy: directorProfile.fullName,
       exportedAt: 'Just now',
       format: 'CSV',
       sensitive,
@@ -1082,7 +1084,7 @@ export default function App() {
       audience: payload.audience,
       subject: payload.subject,
       body: payload.body,
-      sentBy: state.directorProfile.fullName,
+      sentBy: directorProfile.fullName,
       sentAt: 'Just now',
       recipientsCount: count,
     };
@@ -1180,42 +1182,43 @@ export default function App() {
     const weekCollected = last7.reduce((s, d) => s + d.collected, 0);
     const yearCollected = monthly?.reduce((s, m) => s + m.amount, 0);
     const yearBilled = monthly?.reduce((s, m) => s + m.billed, 0);
+    // No mock base: every figure comes from live RPCs. Deltas aren't computed
+    // by the backend yet, so they render as '—' rather than invented numbers.
+    const budgetTotals = liveBudgetTotals ?? { budget: 0, expenses: 0 };
     const shared = {
       enrolment: k.enrolment,
-      staffCount: k.staffCount,
+      enrolmentDelta: '—',
+      attendanceRate: k.attendanceRate ?? 0,
+      attendanceDelta: '—',
       arrears: k.arrears,
-      ...(k.attendanceRate != null ? { attendanceRate: k.attendanceRate } : {}),
+      staffCount: k.staffCount,
+      expenses: budgetTotals.expenses,
+      budget: budgetTotals.budget,
     };
-    const termBudget = timeframe === 'This Term' ? (liveBudgetTotals ?? {}) : {};
     switch (timeframe) {
       case 'Last Month':
         return {
-          ...baseMetrics,
           ...shared,
           feesBilled: lastMonth?.billed ?? k.feesBilled,
           feesCollected: lastMonth?.amount ?? k.feesCollected,
         };
       case 'This Week':
         return {
-          ...baseMetrics,
           ...shared,
+          feesBilled: k.feesBilled,
           feesCollected: last7.length > 0 ? weekCollected : k.feesCollected,
         };
       case 'Academic Year':
         return {
-          ...baseMetrics,
           ...shared,
           feesBilled: yearBilled ?? k.feesBilled,
           feesCollected: yearCollected ?? k.feesCollected,
-          ...termBudget,
         };
       default:
         return {
-          ...baseMetrics,
           ...shared,
           feesBilled: k.feesBilled,
           feesCollected: k.feesCollected,
-          ...termBudget,
         };
     }
   })();
@@ -1245,6 +1248,9 @@ export default function App() {
   const schoolSettings = ops.schoolSettings ?? state.schoolSettings;
   const pettyCashBalance = ops.pettyCashBalance ?? state.pettyCashBalance;
   const discountRefunds = ops.discountRefunds ?? state.discountRefunds;
+  const schoolRoles = ops.schoolRoles ?? SCHOOL_ROLES;
+  const directorProfile = account.profile ?? state.directorProfile;
+  const sessions = account.sessions ?? state.sessions;
   const delegationLogs: DelegationLogEntry[] = [
     ...(ops.delegations ?? []).map((d) => ({
       id: `dlog-live-${d.id}`,
@@ -1442,7 +1448,7 @@ export default function App() {
           language={state.language}
           onChangeLanguage={(lang) => setState((p) => ({ ...p, language: lang }))}
           notifications={notifications}
-          directorProfile={state.directorProfile}
+          directorProfile={directorProfile}
           onMarkAllRead={() =>
             setState((p) => ({
               ...p,
@@ -1507,7 +1513,7 @@ export default function App() {
         {/* Welcome Gesture Strip */}
         {state.showWelcome && activeNav === 'Executive' && (
           <WelcomeBanner
-            directorName={state.directorProfile.fullName}
+            directorName={directorProfile.fullName}
             currentTerm={live.kpis?.currentTerm ?? schoolSettings.currentTerm}
             academicYear={live.kpis?.academicYear ?? schoolSettings.academicYear}
             schoolMeanScore={schoolMeanScore}
@@ -1623,8 +1629,8 @@ export default function App() {
         >
           {activeNav === 'Account' ? (
             <DirectorAccountPage
-              profile={state.directorProfile}
-              sessions={state.sessions}
+              profile={directorProfile}
+              sessions={sessions}
               pendingApprovalsCount={pendingApprovalsCount}
               onRevokeSession={(id) => {
                 setState((p) => ({
@@ -1638,7 +1644,7 @@ export default function App() {
             />
           ) : activeNav === 'SchoolSettings' ? (
             <RolesAndSettingsReadOnlyView
-              roles={SCHOOL_ROLES}
+              roles={schoolRoles}
               schoolSettings={schoolSettings}
               changeRequests={changeRequests}
               hideNumbers={state.hideNumbers}
@@ -1807,7 +1813,7 @@ export default function App() {
               )}
               {governanceTab === 'Roles' && (
                 <RolesAndSettingsReadOnlyView
-                  roles={SCHOOL_ROLES}
+                  roles={schoolRoles}
                   schoolSettings={schoolSettings}
                   changeRequests={changeRequests}
                   hideNumbers={state.hideNumbers}
@@ -2069,6 +2075,7 @@ export default function App() {
       <TermBriefModal
         open={briefModalOpen}
         currency={state.currency}
+        schoolName={directorProfile.schoolName}
         feesCollected={metrics.feesCollected}
         arrears={metrics.arrears}
         attendanceRate={metrics.attendanceRate}

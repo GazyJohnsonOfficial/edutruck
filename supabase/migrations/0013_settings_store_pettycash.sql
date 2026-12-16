@@ -215,7 +215,7 @@ begin
     union all
 
     select r.id, 'Refund',
-           coalesce(r.payer_name,
+           coalesce(p.payer_name,
              trim(concat_ws(' ', s.first_name, s.last_name)), '—'),
            r.reason, r.amount_pesewas,
            coalesce(r.decided_at, r.created_at),

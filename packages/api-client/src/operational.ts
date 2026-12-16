@@ -738,3 +738,30 @@ export async function receiveStock(
   });
   if (error) throw toAppError(error);
 }
+
+// ---------------------------------------------------------------------------
+// Role catalog (migration 0014)
+// ---------------------------------------------------------------------------
+
+export interface RoleCatalogPermission {
+  key: string;
+  module: string;
+  description: string;
+  is_sensitive: boolean;
+}
+
+export interface RoleCatalogEntry {
+  role_id: string;
+  key: string;
+  name: string;
+  is_system: boolean;
+  holders: string[];
+  permissions: RoleCatalogPermission[];
+}
+
+export async function schoolRoleCatalog(schoolId: string): Promise<RoleCatalogEntry[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('school_role_catalog', { p_school: schoolId });
+  if (error) throw toAppError(error);
+  return (data ?? []) as RoleCatalogEntry[];
+}

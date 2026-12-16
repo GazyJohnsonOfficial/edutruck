@@ -89,7 +89,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           </svg>
         </div>
         <span className="text-[17px] sm:text-[19px] font-semibold tracking-[-0.02em] text-[#171717] whitespace-nowrap shrink-0">
-          Steadi School
+          {directorProfile.schoolName}
         </span>
       </button>
 

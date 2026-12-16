@@ -594,6 +594,7 @@ export const RequestAdminChangeModal: React.FC<RequestAdminChangeModalProps> = (
 interface TermBriefModalProps {
   open: boolean;
   currency: CurrencyCode;
+  schoolName: string;
   feesCollected: number;
   arrears: number;
   attendanceRate: number;
@@ -606,6 +607,7 @@ interface TermBriefModalProps {
 export const TermBriefModal: React.FC<TermBriefModalProps> = ({
   open,
   currency,
+  schoolName,
   feesCollected,
   arrears,
   attendanceRate,
@@ -629,7 +631,7 @@ export const TermBriefModal: React.FC<TermBriefModalProps> = ({
           <div>
             <div className="inline-flex items-center gap-1.5 text-[12px] font-medium text-white/85">
               <FileText className="w-3.5 h-3.5" />
-              <span>Steadi School Proprietor Brief</span>
+              <span>{schoolName} Proprietor Brief</span>
             </div>
             <h3 className="text-[22px] font-semibold mt-1">Term 1 Whole-School Snapshot</h3>
           </div>

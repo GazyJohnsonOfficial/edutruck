@@ -66,6 +66,51 @@ export async function listMyMemberships(): Promise<ActiveMembership[]> {
   });
 }
 
+export interface MyProfile {
+  id: string;
+  full_name: string;
+  email: string | null;
+  phone_e164: string | null;
+  kind: string;
+  is_active: boolean;
+}
+
+/** The signed-in user's own profile row (RLS: profiles_self_select). */
+export async function getMyProfile(): Promise<MyProfile | null> {
+  const supabase = getSupabase();
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw toAppError(userError);
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, full_name, email, phone_e164, kind, is_active')
+    .eq('id', userData.user.id)
+    .maybeSingle();
+  if (error) throw toAppError(error);
+  return (data as MyProfile | null) ?? null;
+}
+
+export interface SchoolRow {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  timezone: string;
+  currency: string;
+  settings: Record<string, unknown>;
+}
+
+/** A single school row (RLS: member-visible schools only). */
+export async function getSchool(schoolId: string): Promise<SchoolRow | null> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('schools')
+    .select('id, name, slug, status, timezone, currency, settings')
+    .eq('id', schoolId)
+    .maybeSingle();
+  if (error) throw toAppError(error);
+  return (data as SchoolRow | null) ?? null;
+}
+
 /** Permission keys for the current user in a school (mirrors public.my_permissions). */
 export async function myPermissions(schoolId: string): Promise<PermissionKey[]> {
   const supabase = getSupabase();

@@ -14,6 +14,7 @@ import {
   listReconciliations,
   listReportSchedules,
   pettyCashSummary,
+  schoolRoleCatalog,
   schoolSettingsOverview,
   staffDirectory,
   staffOverview,
@@ -40,6 +41,7 @@ import type {
   LeaveRequestItem,
   ReadyReport,
   SchoolNotice,
+  SchoolRoleDefinition,
   SchoolSettingsSnapshot,
   StaffMemberOverview,
 } from '../types/school';
@@ -110,6 +112,7 @@ export interface OperationalData {
   schoolSettings: SchoolSettingsSnapshot | null;
   pettyCashBalance: number | null;
   discountRefunds: DiscountRefundEntry[] | null;
+  schoolRoles: SchoolRoleDefinition[] | null;
   storeOverview: StoreOverview | null;
   leaveRequests: LeaveRequestItem[] | null;
   cashierSessions: CashierSession[] | null;
@@ -226,6 +229,12 @@ export function useOperationalData(): OperationalData {
   const store = useQuery({
     queryKey: ['director', 'ops', 'store-overview', schoolId],
     queryFn: () => storeOverview(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const roleCatalog = useQuery({
+    queryKey: ['director', 'ops', 'role-catalog', schoolId],
+    queryFn: () => schoolRoleCatalog(schoolId!),
     enabled,
     ...stale,
   });
@@ -417,6 +426,25 @@ export function useOperationalData(): OperationalData {
           date: fmtDate(r.entry_date),
           status: r.status,
         }))
+      : null,
+    schoolRoles: roleCatalog.data
+      ? roleCatalog.data.map((r) => {
+          const modules = [...new Set(r.permissions.map((p) => p.module))];
+          const hasSensitive = r.permissions.some((p) => p.is_sensitive);
+          return {
+            id: `live-role-${r.role_id}`,
+            roleName: r.name,
+            holders: r.holders,
+            holderCount: r.holders.length,
+            scope: modules.length
+              ? modules.map((m) => m.charAt(0).toUpperCase() + m.slice(1)).join(', ')
+              : '—',
+            permissions: r.permissions.map((p) => p.description || p.key),
+            restrictions: hasSensitive
+              ? 'Sensitive actions require MFA verification'
+              : 'All actions are permission-gated and audit-logged',
+          } satisfies SchoolRoleDefinition;
+        })
       : null,
     storeOverview: store.data ?? null,
     leaveRequests: leave.data

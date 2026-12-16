@@ -77,6 +77,17 @@ export const OperationsView: React.FC<OperationsViewProps> = ({
     ) / 10;
   const verifiedCount = academicPrograms.filter((p) => p.moderationStatus === 'Verified').length;
 
+  const headcount = staff.length;
+  const presentCount = staff.filter((s) => s.attendanceToday === 'Present').length;
+  const onLeaveCount = staff.filter((s) => s.attendanceToday === 'On Leave').length;
+  const absentCount = staff.filter((s) => s.attendanceToday === 'Absent').length;
+  const monthlyPayroll = staff.reduce((s, m) => s + m.monthlyPayroll, 0);
+  const appraisalCompleted = staff.filter((s) => s.appraisalStatus === 'Completed').length;
+  const appraisalInReview = staff.filter((s) => s.appraisalStatus === 'In Review').length;
+  const appraisalOverdue = staff.filter((s) => s.appraisalStatus === 'Overdue').length;
+  const appraisalPct =
+    headcount > 0 ? Math.round((appraisalCompleted / headcount) * 100) : 0;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -90,7 +101,7 @@ export const OperationsView: React.FC<OperationsViewProps> = ({
                 : 'text-[#555555] hover:text-[#171717]'
             }`}
           >
-            Staff Overview (94)
+            Staff Overview ({headcount})
           </button>
           <button
             type="button"
@@ -117,28 +128,28 @@ export const OperationsView: React.FC<OperationsViewProps> = ({
             <div className="bg-white rounded-[22px] p-5 border border-black/[0.03]">
               <div className="text-[12.5px] text-[#777777]">Headcount & Attendance</div>
               <div className="mt-2 text-[28px] font-medium text-[#171717] tabular-nums">
-                94 staff
+                {headcount} staff
               </div>
               <div className="mt-1 text-[12px] text-[#3A8D6B] font-medium">
-                89 present · 3 on leave · 2 absent
+                {presentCount} present · {onLeaveCount} on leave · {absentCount} absent
               </div>
             </div>
 
             <div className="bg-white rounded-[22px] p-5 border border-black/[0.03]">
               <div className="text-[12.5px] text-[#777777]">Monthly Payroll Total</div>
               <div className="mt-2 text-[28px] font-medium text-[#171717] tabular-nums">
-                <AnimatedMoney value={86400} currency={currency} decimals={0} hidden={hideNumbers} />
+                <AnimatedMoney value={monthlyPayroll} currency={currency} decimals={0} hidden={hideNumbers} />
               </div>
-              <div className="mt-1 text-[12px] text-[#666666]">December run awaiting MFA sign-off</div>
+              <div className="mt-1 text-[12px] text-[#666666]">Sum of active monthly salaries</div>
             </div>
 
             <div className="bg-white rounded-[22px] p-5 border border-black/[0.03]">
               <div className="text-[12.5px] text-[#777777]">Appraisal Status</div>
               <div className="mt-2 text-[28px] font-medium text-[#171717] tabular-nums">
-                <AnimatedNumber value={82} suffix="%" />
+                <AnimatedNumber value={appraisalPct} suffix="%" />
               </div>
               <div className="mt-1 text-[12px] text-[#D97706] font-medium">
-                77 completed · 12 review · 5 overdue
+                {appraisalCompleted} completed · {appraisalInReview} review · {appraisalOverdue} overdue
               </div>
             </div>
 

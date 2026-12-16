@@ -1080,6 +1080,7 @@ export const OperationsSnapshotColumn: React.FC<OperationsSnapshotColumnProps> =
   onOpenOperations,
   onOpenFinanceSpending,
 }) => {
+  const monthlyPayroll = staff.reduce((s, m) => s + m.monthlyPayroll, 0);
   const presentStaff = staff.filter((s) => s.attendanceToday === 'Present').length;
   const expiringContracts = staff.filter((s) => s.expiringSoon).length;
   const overdueAppraisals = staff.filter((s) => s.appraisalStatus === 'Overdue').length;
@@ -1120,13 +1121,13 @@ export const OperationsSnapshotColumn: React.FC<OperationsSnapshotColumnProps> =
           <div className="p-3 rounded-2xl bg-[#F8F8F8]">
             <div className="text-[#777777] text-[11.5px]">Faculty Present</div>
             <div className="text-[18px] font-semibold text-[#171717] tabular-nums mt-0.5">
-              <AnimatedNumber value={Math.round((presentStaff / Math.max(1, staff.length)) * 94)} suffix=" / 94" />
+              <AnimatedNumber value={presentStaff} suffix={` / ${staff.length}`} />
             </div>
           </div>
           <div className="p-3 rounded-2xl bg-[#F8F8F8]">
             <div className="text-[#777777] text-[11.5px]">Monthly Payroll</div>
             <div className="text-[18px] font-semibold text-[#171717] tabular-nums mt-0.5">
-              <AnimatedMoney value={86400} currency={currency} decimals={0} hidden={hideNumbers} />
+              <AnimatedMoney value={monthlyPayroll} currency={currency} decimals={0} hidden={hideNumbers} />
             </div>
           </div>
         </div>
