@@ -27,6 +27,7 @@ import type {
   SubjectPerformance,
   DailyCollectionTrend,
   TimeframeOption} from '../types/school';
+import { formatCompactMoney } from '../types/school';
 import { AnimatedMoney, AnimatedNumber } from './AnimatedNumber';
 
 /* ─── 1. Academic Overview Page ─── */
@@ -777,9 +778,7 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
                 {[100, 75, 50, 25, 0].map((tick) => (
                   <div key={tick} className="w-full border-t border-dashed border-black/[0.06] relative">
                     <span className="hidden sm:inline-block -translate-y-2.5 text-[10.5px] text-[#999999] bg-white pr-1.5 tabular-nums">
-                      {hideNumbers
-                        ? '••'
-                        : `GH₵${Math.round((deptMaxScale * tick) / 100 / 1000)}k`}
+                      {hideNumbers ? '••' : formatCompactMoney(deptMaxScale * (tick / 100), currency)}
                     </span>
                   </div>
                 ))}

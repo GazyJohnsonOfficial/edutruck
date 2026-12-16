@@ -511,3 +511,19 @@ export function formatMoney(
     maximumFractionDigits: decimals,
   })}`;
 }
+
+/** Compact axis/bar label: GH₵0, GH₵850, GH₵12.4k, GH₵1.2M — never "0k". */
+export function formatCompactMoney(amount: number, currency: CurrencyCode): string {
+  const { symbol, rate } = CURRENCY_META[currency];
+  const converted = Math.abs(amount) * rate;
+  if (converted === 0) return `${symbol}0`;
+  if (converted < 1000) {
+    return `${symbol}${Math.round(converted).toLocaleString('en-US')}`;
+  }
+  if (converted < 1_000_000) {
+    const k = converted / 1000;
+    return `${symbol}${k >= 100 ? Math.round(k) : k.toFixed(1).replace(/\.0$/, '')}k`;
+  }
+  const m = converted / 1_000_000;
+  return `${symbol}${m >= 100 ? Math.round(m) : m.toFixed(1).replace(/\.0$/, '')}M`;
+}

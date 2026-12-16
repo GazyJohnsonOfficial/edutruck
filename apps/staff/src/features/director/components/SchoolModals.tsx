@@ -22,7 +22,7 @@ import type {
   DelegationScope,
   ReadyReport,
   TimeframeOption} from '../types/school';
-import { formatMoney } from '../types/school';
+import { formatCompactMoney, formatMoney } from '../types/school';
 import { InlineFieldError } from './ErrorStateBanner';
 import { AnimatedMoney, AnimatedNumber } from './AnimatedNumber';
 
@@ -1181,7 +1181,7 @@ export const ExecutiveKpiDrilldownModal: React.FC<ExecutiveKpiDrilldownModalProp
                             active ? 'text-[#FF6A1A] opacity-100' : 'text-[#777777] opacity-80'
                           }`}
                         >
-                          {hideNumbers ? '••' : `${(entry.collected / 1000).toFixed(1)}k`}
+                          {hideNumbers ? '••' : formatCompactMoney(entry.collected, currency)}
                         </span>
                         <div
                           style={{ height: `${heightPct}%` }}
