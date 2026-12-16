@@ -77,6 +77,7 @@ import type {
   TimeframeOption,
   TopNavTab} from './types/school';
 import {
+  ATTENDANCE_OUTLIERS,
   AUTHORIZED_DELEGATES,
   DEFAULT_BENTO_LAYOUT,
   INITIAL_ACADEMIC_PROGRAMS,
@@ -1355,6 +1356,26 @@ export default function App() {
   const activeDelegation = delegations.find(
     (d) => d.status === 'Active' || d.status === 'Scheduled'
   );
+  // Top-3 budget allocations for the pulse card's segmented bar.
+  const budgetSegments = (() => {
+    if (budgetLines.length === 0) return undefined;
+    const total = budgetLines.reduce((s, b) => s + b.allocated, 0);
+    return [...budgetLines]
+      .sort((a, b) => b.allocated - a.allocated)
+      .slice(0, 3)
+      .map((b) => ({
+        label: b.category,
+        pct: Math.round((b.allocated / Math.max(1, total)) * 100),
+        color: b.color,
+      }));
+  })();
+  const attendanceOutlierCount = live.attendanceOutliers
+    ? live.attendanceOutliers.length
+    : isLive
+      ? 0
+      : ATTENDANCE_OUTLIERS.length;
+  const termLabel =
+    live.kpis?.currentTerm ?? (isLive ? undefined : schoolSettings.currentTerm);
   const visibleWidgets = state.bentoLayout.filter((w) => w.visible);
   const firstVisibleId = visibleWidgets[0]?.id;
 
@@ -1391,6 +1412,9 @@ export default function App() {
             staffCount={metrics.staffCount}
             missingMarksCount={missingMarksCount}
             unusualAlertsCount={unusualAlertsCount}
+            attendanceOutlierCount={attendanceOutlierCount}
+            budgetSegments={budgetSegments}
+            termLabel={termLabel}
             currency={state.currency}
             hideNumbers={state.hideNumbers}
             onOpenBriefModal={() => setBriefModalOpen(true)}
@@ -2158,6 +2182,7 @@ export default function App() {
         open={briefModalOpen}
         currency={state.currency}
         schoolName={directorProfile.schoolName}
+        termLabel={termLabel}
         feesCollected={metrics.feesCollected}
         arrears={metrics.arrears}
         attendanceRate={metrics.attendanceRate}

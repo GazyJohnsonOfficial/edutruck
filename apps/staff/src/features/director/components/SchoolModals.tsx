@@ -594,6 +594,7 @@ interface TermBriefModalProps {
   open: boolean;
   currency: CurrencyCode;
   schoolName: string;
+  termLabel?: string | undefined;
   feesCollected: number;
   arrears: number;
   attendanceRate: number;
@@ -607,6 +608,7 @@ export const TermBriefModal: React.FC<TermBriefModalProps> = ({
   open,
   currency,
   schoolName,
+  termLabel,
   feesCollected,
   arrears,
   attendanceRate,
@@ -632,7 +634,9 @@ export const TermBriefModal: React.FC<TermBriefModalProps> = ({
               <FileText className="w-3.5 h-3.5" />
               <span>{schoolName} Proprietor Brief</span>
             </div>
-            <h3 className="text-[22px] font-semibold mt-1">Term 1 Whole-School Snapshot</h3>
+            <h3 className="text-[22px] font-semibold mt-1">
+              {termLabel ?? 'Current Term'} Whole-School Snapshot
+            </h3>
           </div>
           <button
             type="button"

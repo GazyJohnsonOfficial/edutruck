@@ -204,6 +204,12 @@ interface SchoolPulseProps {
   staffCount: number;
   missingMarksCount: number;
   unusualAlertsCount: number;
+  /** Live attendance-outlier group count (undefined → render 0). */
+  attendanceOutlierCount?: number | undefined;
+  /** Top budget lines by allocation, derived from live budget data. */
+  budgetSegments?: { label: string; pct: number; color: string }[] | undefined;
+  /** Active term label for the risk brief card (e.g. "Term 3"). */
+  termLabel?: string | undefined;
   currency: CurrencyCode;
   hideNumbers: boolean;
   onOpenBriefModal: () => void;
@@ -222,6 +228,9 @@ export const SchoolPulseAndBriefGrid: React.FC<SchoolPulseProps> = ({
   staffCount,
   missingMarksCount,
   unusualAlertsCount,
+  attendanceOutlierCount,
+  budgetSegments,
+  termLabel,
   currency,
   hideNumbers,
   onOpenBriefModal,
@@ -260,7 +269,7 @@ export const SchoolPulseAndBriefGrid: React.FC<SchoolPulseProps> = ({
               <TrendingUp className="w-3.5 h-3.5" />
               {enrolmentDelta}
             </span>
-            <span>vs Last Term · 6 scholarship offers pending</span>
+            <span>vs Last Term</span>
           </div>
         </div>
       </button>
@@ -301,7 +310,9 @@ export const SchoolPulseAndBriefGrid: React.FC<SchoolPulseProps> = ({
               )}
               {attendanceDelta}
             </span>
-            <span>student · 4 outliers flagged</span>
+            <span>
+              student · {attendanceOutlierCount ?? 0} outliers flagged
+            </span>
           </div>
         </div>
       </button>
@@ -335,23 +346,27 @@ export const SchoolPulseAndBriefGrid: React.FC<SchoolPulseProps> = ({
           </div>
         </div>
 
-        {/* Segmented Budget Bar */}
-        <div className="mt-4">
-          <div className="grid grid-cols-3 gap-1.5 items-end">
-            <div>
-              <div className="text-[10.5px] text-[#6E6E6E] mb-1 tabular-nums">Payroll 53%</div>
-              <div className="h-[5px] rounded-full bg-[#1F1F1F]" />
-            </div>
-            <div>
-              <div className="text-[10.5px] text-[#6E6E6E] mb-1 tabular-nums">Facilities 32%</div>
-              <div className="h-[5px] rounded-full bg-[#FF6A1A]" />
-            </div>
-            <div>
-              <div className="text-[10.5px] text-[#6E6E6E] mb-1 tabular-nums">Labs 15%</div>
-              <div className="h-[5px] rounded-full bg-[#3A8D6B]" />
+        {/* Segmented Budget Bar — top allocations from live budget data */}
+        {budgetSegments && budgetSegments.length > 0 && (
+          <div className="mt-4">
+            <div
+              className="grid gap-1.5 items-end"
+              style={{ gridTemplateColumns: `repeat(${budgetSegments.length}, minmax(0, 1fr))` }}
+            >
+              {budgetSegments.map((seg) => (
+                <div key={seg.label}>
+                  <div className="text-[10.5px] text-[#6E6E6E] mb-1 tabular-nums truncate">
+                    {seg.label} {seg.pct}%
+                  </div>
+                  <div
+                    className="h-[5px] rounded-full"
+                    style={{ backgroundColor: seg.color }}
+                  />
+                </div>
+              ))}
             </div>
           </div>
-        </div>
+        )}
       </button>
 
       {/* KPI 4: Orange Gradient Executive Risk & Academic Brief */}
@@ -366,7 +381,7 @@ export const SchoolPulseAndBriefGrid: React.FC<SchoolPulseProps> = ({
           <div>
             <div className="text-[12px] text-white/80 font-medium">School Risk & Academic Brief</div>
             <h3 className="text-[18px] font-semibold leading-snug mt-0.5">
-              Term 1 Oversight
+              {termLabel ?? 'Current Term'} Oversight
             </h3>
           </div>
           <span className="w-7 h-7 rounded-full bg-white/15 flex items-center justify-center group-hover:bg-white/25 transition-colors">
