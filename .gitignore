@@ -12,3 +12,4 @@ test-results/
 supabase/.branches/
 supabase/.temp/
 vite.config.ts.timestamp-*.mjs
+scripts/backup-*.json

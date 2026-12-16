@@ -1,0 +1,53 @@
+-- director-only-reset.sql
+-- Wipes ALL school data and every user except director@school-a.test.
+-- Keeps: auth.users/profiles/membership chain for the director, the
+-- Great Step Academy school row, global catalogs (permissions, roles,
+-- role_permissions) and school config (academic calendar, levels,
+-- feature flags, school settings).
+
+begin;
+
+-- 1. All entity/transaction data (both schools).
+truncate table
+  academic_program_reviews, academic_programs, adjustments,
+  admin_change_requests, approval_delegations, assessments,
+  attendance_records, audit_log, bill_lines, bill_sequences, bills,
+  budget_lines, cashier_sessions, class_subjects, classes,
+  daily_reconciliations, expenses, export_log, guardians,
+  import_batches, import_rows, leave_requests, mark_corrections,
+  mark_sheets, marks, notifications, otp_challenges, outbox,
+  payment_allocations, payment_attempts, payments, payroll_runs,
+  permission_overrides, petty_cash_entries, provider_events,
+  ranking_waivers, receipt_sequences, receipts, refunds, reminder_runs,
+  report_card_versions, report_cards, report_schedules, school_notices,
+  staff_appraisals, staff_profiles, stock_receipts, store_products,
+  store_sale_items, store_sales, student_documents, student_enrolments,
+  student_guardians, student_status_history, students, subject_results,
+  subjects, teaching_assignments, term_results
+cascade;
+
+-- 2. Identity chain: keep only the director user + Great Step Academy.
+delete from membership_roles
+ where membership_id in (
+   select id from school_memberships
+    where user_id <> '11111111-1111-1111-1111-111111111111'::uuid
+       or school_id <> 'aaaaaaaa-0000-0000-0000-000000000001'::uuid
+ );
+delete from school_memberships
+ where user_id <> '11111111-1111-1111-1111-111111111111'::uuid
+    or school_id <> 'aaaaaaaa-0000-0000-0000-000000000001'::uuid;
+delete from profiles where id <> '11111111-1111-1111-1111-111111111111'::uuid;
+
+-- 3. Remove Riverside Academy and its config.
+delete from roles where school_id = 'bbbbbbbb-0000-0000-0000-000000000002'::uuid;
+delete from feature_flags where school_id = 'bbbbbbbb-0000-0000-0000-000000000002'::uuid;
+delete from school_settings where school_id = 'bbbbbbbb-0000-0000-0000-000000000002'::uuid;
+delete from academic_years where school_id = 'bbbbbbbb-0000-0000-0000-000000000002'::uuid;
+delete from terms where school_id = 'bbbbbbbb-0000-0000-0000-000000000002'::uuid;
+delete from levels where school_id = 'bbbbbbbb-0000-0000-0000-000000000002'::uuid;
+delete from schools where id = 'bbbbbbbb-0000-0000-0000-000000000002'::uuid;
+
+-- 4. Finally the non-director auth users.
+delete from auth.users where id <> '11111111-1111-1111-1111-111111111111'::uuid;
+
+commit;
