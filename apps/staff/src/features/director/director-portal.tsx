@@ -10,7 +10,7 @@ import {
   verifyPayment,
   type ApprovalDecision,
 } from '@edutrack/api-client';
-import { useDirectorData } from './data/use-director-data';
+import { mapFinanceSeriesToChart, useDirectorData } from './data/use-director-data';
 import {
   Calendar,
   ChevronDown,
@@ -1031,6 +1031,14 @@ export default function App() {
   const approvals = live.approvals ?? state.approvals;
   const auditLogs = live.auditLogs ?? state.auditLogs;
   const notifications = live.notifications ?? state.notifications;
+  const liveFeesChart = live.financeSeries ? mapFinanceSeriesToChart(live.financeSeries) : undefined;
+  const liveAcademicChart = live.academicTrends
+    ? live.academicTrends.map((t) => ({
+        label: t.term,
+        collected: 0,
+        academicAvg: t.schoolMean,
+      }))
+    : undefined;
   const pendingApprovalsCount = approvals.filter((a) => a.status === 'Pending').length;
   const unusualAlerts = auditLogs.filter((l) => l.unusual);
   const unusualAlertsCount = unusualAlerts.length;
@@ -1094,6 +1102,8 @@ export default function App() {
           <CollectionsTrendsCard
             currency={state.currency}
             hideNumbers={state.hideNumbers}
+            liveFees={liveFeesChart}
+            liveAcademic={liveAcademicChart}
           />
         );
       case 'pending-approvals':
@@ -1460,10 +1470,11 @@ export default function App() {
             />
           ) : activeNav === 'Academic' ? (
             <AcademicOverviewView
-              classes={state.classes}
-              subjects={state.subjects}
+              classes={live.classPerformance ?? state.classes}
+              subjects={live.subjectPerformance ?? state.subjects}
               enrolment={metrics.enrolment}
               enrolmentDelta={metrics.enrolmentDelta}
+              academicTrends={live.academicTrends ?? undefined}
               onApproveResultOverride={handleApproveResultOverride}
             />
           ) : activeNav === 'Finance' ? (
@@ -1842,6 +1853,8 @@ export default function App() {
         budget={metrics.budget}
         onOpenFinance={() => setActiveNav('Finance')}
         onOpenAcademic={() => setActiveNav('Academic')}
+        dailyCollections={live.dailyCollections ?? undefined}
+        attendanceOutliersData={live.attendanceOutliers ?? undefined}
       />
 
       <DelegateApprovalModal

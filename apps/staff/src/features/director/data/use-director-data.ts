@@ -1,24 +1,43 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   academicOverview,
+  academicTrends,
   approvalsQueue,
+  arrearsByClass,
+  attendanceOutliers,
   auditFeed,
+  classPerformance,
+  dailyCollections,
   directorKpis,
   financeSeries,
   listNotifications,
+  paymentMethodMix,
+  subjectPerformance,
   type AcademicOverviewRow,
+  type AcademicTrendRow,
   type ApprovalQueueItem,
+  type ArrearsByClassRow,
+  type AttendanceOutlierRow,
   type AuditFeedItem,
+  type ClassPerformanceRow,
+  type DailyCollectionRow,
   type FinanceSeriesPoint,
+  type PaymentMethodMixRow,
+  type SubjectPerformanceRow,
 } from '@edutrack/api-client';
 import { useActiveSchool } from '../../../lib/active-school';
 import type {
   ApprovalCategory,
   ApprovalRequest,
   ApprovalSourceRef,
+  AttendanceOutlier,
   AuditCategory,
   AuditLogEntry,
+  ClassPerformance,
+  DailyCollectionTrend,
+  MonthlyCollection,
   NotificationItem,
+  SubjectPerformance,
 } from '../types/school';
 
 /**
@@ -180,6 +199,111 @@ export function mapNotification(item: {
   };
 }
 
+export function mapClassPerformance(row: ClassPerformanceRow): ClassPerformance {
+  return {
+    id: `live-cls-${row.class_name}`,
+    className: row.class_name,
+    gradeLead: row.grade_lead,
+    students: row.students,
+    meanScore: row.mean_score,
+    prevTermScore: row.prev_term_score,
+    rank: row.rank,
+    attendanceRate: row.attendance_rate,
+    reportStatus: row.report_status,
+    missingSubjects: row.missing_subjects ?? [],
+    arrearsAmount: pesewasToCedis(row.arrears_amount_pesewas),
+  };
+}
+
+export function mapSubjectPerformance(row: SubjectPerformanceRow): SubjectPerformance {
+  return {
+    subject: row.subject,
+    department: row.department || 'General',
+    termAvg: row.term_avg ?? 0,
+    prevAvg: row.prev_avg ?? 0,
+    passRate: row.pass_rate ?? 0,
+  };
+}
+
+export function mapAcademicTrend(row: AcademicTrendRow) {
+  return {
+    term: row.term_label,
+    schoolMean: row.school_mean ?? 0,
+    passRate: row.pass_rate ?? 0,
+    attendance: row.attendance_rate ?? 0,
+  };
+}
+
+/** finance_series months -> chart points; collected is in GH₵ thousands. */
+export function mapFinanceSeriesToChart(points: FinanceSeriesPoint[]): MonthlyCollection[] {
+  return points.map((p) => ({
+    label: p.month.split(' ')[0] ?? p.month,
+    collected: pesewasToCedis(p.collected_pesewas) / 1000,
+    academicAvg: 0,
+  }));
+}
+
+export function mapDailyCollections(rows: DailyCollectionRow[]): DailyCollectionTrend[] {
+  const avg =
+    rows.length > 0
+      ? Math.round(
+          rows.reduce((s, r) => s + pesewasToCedis(r.collected_pesewas), 0) / rows.length
+        )
+      : 0;
+  return rows.map((r) => {
+    const d = new Date(`${r.date}T00:00:00`);
+    return {
+      day: r.label,
+      dateLabel: d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+      collected: pesewasToCedis(r.collected_pesewas),
+      target: avg,
+      receipts: r.payment_count,
+      topChannel: '—',
+    };
+  });
+}
+
+const BENCHMARK_ATTENDANCE = 95;
+
+export function mapAttendanceOutliers(rows: AttendanceOutlierRow[]): AttendanceOutlier[] {
+  return rows
+    .filter((r) => r.rate != null && r.rate < BENCHMARK_ATTENDANCE)
+    .map((r, i) => ({
+      id: `live-outlier-${i}`,
+      groupName: r.class_name,
+      groupType: 'Student Cohort' as const,
+      lead: '',
+      attendanceRate: r.rate ?? 0,
+      benchmarkRate: BENCHMARK_ATTENDANCE,
+      flaggedCount: r.total - r.attended,
+      severity: (r.rate ?? 100) < 90 ? ('High' as const) : ('Moderate' as const),
+      primaryCause: '—',
+    }));
+}
+
+export function mapArrearsByClass(rows: ArrearsByClassRow[]) {
+  return rows.map((r) => ({
+    className: r.class_name,
+    balance: pesewasToCedis(r.arrears_pesewas),
+  }));
+}
+
+export function mapPaymentMethodMix(rows: PaymentMethodMixRow[]) {
+  const labels: Record<string, string> = {
+    cash: 'Bursar desk cash',
+    mobile_money: 'Mobile money',
+    bank: 'Bank transfer',
+    card: 'Parent portal card',
+    online: 'Online payment',
+  };
+  return rows.map((r) => ({
+    method: r.method,
+    label: labels[r.method] ?? r.method,
+    sharePct: r.share_pct ?? 0,
+    total: pesewasToCedis(r.total_pesewas),
+  }));
+}
+
 export interface LiveDirectorData {
   kpis: {
     enrolment: number;
@@ -197,6 +321,13 @@ export interface LiveDirectorData {
   notifications: NotificationItem[] | null;
   financeSeries: FinanceSeriesPoint[] | null;
   academicOverview: AcademicOverviewRow[] | null;
+  classPerformance: ClassPerformance[] | null;
+  subjectPerformance: SubjectPerformance[] | null;
+  academicTrends: { term: string; schoolMean: number; passRate: number; attendance: number }[] | null;
+  dailyCollections: DailyCollectionTrend[] | null;
+  attendanceOutliers: AttendanceOutlier[] | null;
+  arrearsByClass: { className: string; balance: number }[] | null;
+  paymentMethodMix: { method: string; label: string; sharePct: number; total: number }[] | null;
 }
 
 export function useDirectorData(): LiveDirectorData {
@@ -245,6 +376,55 @@ export function useDirectorData(): LiveDirectorData {
     retry: false,
     staleTime: 60_000,
   });
+  const classPerf = useQuery({
+    queryKey: ['director', 'class-performance', schoolId],
+    queryFn: () => classPerformance(schoolId!),
+    enabled,
+    retry: false,
+    staleTime: 120_000,
+  });
+  const subjPerf = useQuery({
+    queryKey: ['director', 'subject-performance', schoolId],
+    queryFn: () => subjectPerformance(schoolId!),
+    enabled,
+    retry: false,
+    staleTime: 120_000,
+  });
+  const trends = useQuery({
+    queryKey: ['director', 'academic-trends', schoolId],
+    queryFn: () => academicTrends(schoolId!),
+    enabled,
+    retry: false,
+    staleTime: 300_000,
+  });
+  const daily = useQuery({
+    queryKey: ['director', 'daily-collections', schoolId],
+    queryFn: () => dailyCollections(schoolId!, 14),
+    enabled,
+    retry: false,
+    staleTime: 120_000,
+  });
+  const outliers = useQuery({
+    queryKey: ['director', 'attendance-outliers', schoolId],
+    queryFn: () => attendanceOutliers(schoolId!),
+    enabled,
+    retry: false,
+    staleTime: 300_000,
+  });
+  const arrears = useQuery({
+    queryKey: ['director', 'arrears-by-class', schoolId],
+    queryFn: () => arrearsByClass(schoolId!),
+    enabled,
+    retry: false,
+    staleTime: 120_000,
+  });
+  const methodMix = useQuery({
+    queryKey: ['director', 'payment-method-mix', schoolId],
+    queryFn: () => paymentMethodMix(schoolId!),
+    enabled,
+    retry: false,
+    staleTime: 300_000,
+  });
 
   return {
     kpis: kpis.data
@@ -265,5 +445,12 @@ export function useDirectorData(): LiveDirectorData {
     notifications: notifications.data ? notifications.data.map(mapNotification) : null,
     financeSeries: finance.data ?? null,
     academicOverview: academic.data ?? null,
+    classPerformance: classPerf.data ? classPerf.data.map(mapClassPerformance) : null,
+    subjectPerformance: subjPerf.data ? subjPerf.data.map(mapSubjectPerformance) : null,
+    academicTrends: trends.data ? trends.data.map(mapAcademicTrend) : null,
+    dailyCollections: daily.data ? mapDailyCollections(daily.data) : null,
+    attendanceOutliers: outliers.data ? mapAttendanceOutliers(outliers.data) : null,
+    arrearsByClass: arrears.data ? mapArrearsByClass(arrears.data) : null,
+    paymentMethodMix: methodMix.data ? mapPaymentMethodMix(methodMix.data) : null,
   };
 }

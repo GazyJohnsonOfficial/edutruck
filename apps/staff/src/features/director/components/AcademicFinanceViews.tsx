@@ -53,6 +53,7 @@ interface AcademicOverviewProps {
   subjects: SubjectPerformance[];
   enrolment: number;
   enrolmentDelta: string;
+  academicTrends?: { term: string; schoolMean: number; passRate: number; attendance: number }[] | undefined;
   onApproveResultOverride: (classItem: ClassPerformance) => void;
 }
 
@@ -61,8 +62,10 @@ export const AcademicOverviewView: React.FC<AcademicOverviewProps> = ({
   subjects,
   enrolment,
   enrolmentDelta,
+  academicTrends,
   onApproveResultOverride,
 }) => {
+  const trends = academicTrends ?? ACADEMIC_TERM_TRENDS;
   const [statusFilter, setStatusFilter] = useState<'All' | 'Published' | 'Ready for Release' | 'Missing Marks'>('All');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -92,7 +95,7 @@ export const AcademicOverviewView: React.FC<AcademicOverviewProps> = ({
   const schoolAvg =
     Math.round((classes.reduce((s, c) => s + c.meanScore, 0) / Math.max(1, classes.length)) * 10) /
     10;
-  const prevTermMean = ACADEMIC_TERM_TRENDS[ACADEMIC_TERM_TRENDS.length - 2]?.schoolMean ?? schoolAvg;
+  const prevTermMean = trends[trends.length - 2]?.schoolMean ?? schoolAvg;
   const meanDelta = Math.round((schoolAvg - prevTermMean) * 10) / 10;
 
   return (
@@ -377,7 +380,7 @@ export const AcademicOverviewView: React.FC<AcademicOverviewProps> = ({
               Term-on-Term Academic Trends
             </h3>
             <div className="space-y-2.5">
-              {ACADEMIC_TERM_TRENDS.map((t) => (
+              {trends.map((t) => (
                 <div key={t.term} className="p-3 rounded-2xl bg-[#F8F8F8]">
                   <div className="flex items-center justify-between text-[12.5px]">
                     <span className="font-semibold text-[#171717]">{t.term}</span>

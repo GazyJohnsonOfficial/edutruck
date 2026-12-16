@@ -112,6 +112,119 @@ export async function academicOverview(schoolId: string): Promise<AcademicOvervi
 }
 
 // ---------------------------------------------------------------------------
+// Deeper read models (migration 0009)
+// ---------------------------------------------------------------------------
+
+export interface ClassPerformanceRow {
+  class_name: string;
+  grade_lead: string;
+  students: number;
+  mean_score: number;
+  prev_term_score: number;
+  rank: number;
+  attendance_rate: number;
+  report_status: 'Published' | 'Ready for Release' | 'Missing Marks';
+  missing_subjects: string[];
+  arrears_amount_pesewas: number;
+}
+
+export interface SubjectPerformanceRow {
+  subject: string;
+  department: string;
+  term_avg: number | null;
+  prev_avg: number | null;
+  pass_rate: number | null;
+}
+
+export interface AcademicTrendRow {
+  term_label: string;
+  starts_on: string;
+  school_mean: number | null;
+  pass_rate: number | null;
+  attendance_rate: number | null;
+}
+
+export interface DailyCollectionRow {
+  date: string;
+  label: string;
+  collected_pesewas: number;
+  payment_count: number;
+}
+
+export interface AttendanceOutlierRow {
+  class_name: string;
+  total: number;
+  attended: number;
+  rate: number | null;
+}
+
+export interface ArrearsByClassRow {
+  class_name: string;
+  arrears_pesewas: number;
+}
+
+export interface PaymentMethodMixRow {
+  method: string;
+  total_pesewas: number;
+  share_pct: number | null;
+}
+
+export async function classPerformance(schoolId: string): Promise<ClassPerformanceRow[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('class_performance', { p_school: schoolId });
+  if (error) throw toAppError(error);
+  return (data ?? []) as ClassPerformanceRow[];
+}
+
+export async function subjectPerformance(schoolId: string): Promise<SubjectPerformanceRow[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('subject_performance', { p_school: schoolId });
+  if (error) throw toAppError(error);
+  return (data ?? []) as SubjectPerformanceRow[];
+}
+
+export async function academicTrends(schoolId: string): Promise<AcademicTrendRow[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('academic_trends', { p_school: schoolId });
+  if (error) throw toAppError(error);
+  return (data ?? []) as AcademicTrendRow[];
+}
+
+export async function dailyCollections(
+  schoolId: string,
+  days = 7,
+): Promise<DailyCollectionRow[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('daily_collections', {
+    p_school: schoolId,
+    p_days: days,
+  });
+  if (error) throw toAppError(error);
+  return (data ?? []) as DailyCollectionRow[];
+}
+
+export async function attendanceOutliers(schoolId: string): Promise<AttendanceOutlierRow[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('attendance_outliers', { p_school: schoolId });
+  if (error) throw toAppError(error);
+  return (data ?? []) as AttendanceOutlierRow[];
+}
+
+export async function arrearsByClass(schoolId: string): Promise<ArrearsByClassRow[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('arrears_by_class', { p_school: schoolId });
+  if (error) throw toAppError(error);
+  return (data ?? []) as ArrearsByClassRow[];
+}
+
+export async function paymentMethodMix(schoolId: string): Promise<PaymentMethodMixRow[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('payment_method_mix', { p_school: schoolId });
+  if (error) throw toAppError(error);
+  return (data ?? []) as PaymentMethodMixRow[];
+}
+
+// ---------------------------------------------------------------------------
 // Approval decisions (migration 0008). Each RPC re-checks permission, status
 // and separation of duties server-side; errors surface via toAppError.
 // ---------------------------------------------------------------------------

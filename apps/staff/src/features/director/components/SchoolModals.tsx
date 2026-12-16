@@ -16,7 +16,9 @@ import {
 } from 'lucide-react';
 import type {
   ApprovalRequest,
+  AttendanceOutlier,
   CurrencyCode,
+  DailyCollectionTrend,
   DelegationScope,
   ReadyReport,
   TimeframeOption} from '../types/school';
@@ -965,6 +967,10 @@ interface ExecutiveKpiDrilldownModalProps {
   budget: number;
   onOpenFinance: () => void;
   onOpenAcademic: () => void;
+  /** Live daily collections — replaces bundled preview data when provided. */
+  dailyCollections?: DailyCollectionTrend[] | undefined;
+  /** Live attendance outliers — replaces bundled preview data when provided. */
+  attendanceOutliersData?: AttendanceOutlier[] | undefined;
 }
 
 export const ExecutiveKpiDrilldownModal: React.FC<ExecutiveKpiDrilldownModalProps> = ({
@@ -983,6 +989,8 @@ export const ExecutiveKpiDrilldownModal: React.FC<ExecutiveKpiDrilldownModalProp
   budget,
   onOpenFinance,
   onOpenAcademic,
+  dailyCollections,
+  attendanceOutliersData,
 }) => {
   const [selectedDayIdx, setSelectedDayIdx] = useState<number>(3);
   const [outlierFilter, setOutlierFilter] = useState<'All' | 'Student Cohort' | 'Faculty Dept'>('All');
@@ -997,16 +1005,19 @@ export const ExecutiveKpiDrilldownModal: React.FC<ExecutiveKpiDrilldownModalProp
 
   if (!focus) return null;
 
+  const dailyTrends = dailyCollections ?? DAILY_COLLECTION_TRENDS;
+  const outlierList = attendanceOutliersData ?? ATTENDANCE_OUTLIERS;
+
   const maxDaily = Math.max(
-    ...DAILY_COLLECTION_TRENDS.flatMap((d) => [d.collected, d.target]),
+    ...dailyTrends.flatMap((d) => [d.collected, d.target]),
     1
   );
-  const selectedDay = DAILY_COLLECTION_TRENDS[selectedDayIdx] ?? DAILY_COLLECTION_TRENDS[0]!;
+  const selectedDay = dailyTrends[selectedDayIdx] ?? dailyTrends[0]!;
   const dailyAvg = Math.round(
-    DAILY_COLLECTION_TRENDS.reduce((s, d) => s + d.collected, 0) /
-      DAILY_COLLECTION_TRENDS.length
+    dailyTrends.reduce((s, d) => s + d.collected, 0) /
+      Math.max(1, dailyTrends.length)
   );
-  const filteredOutliers = ATTENDANCE_OUTLIERS.filter(
+  const filteredOutliers = outlierList.filter(
     (o) => outlierFilter === 'All' || o.groupType === outlierFilter
   );
 
@@ -1065,7 +1076,7 @@ export const ExecutiveKpiDrilldownModal: React.FC<ExecutiveKpiDrilldownModalProp
                     : 'text-[#555555] hover:text-[#171717]'
                 }`}
               >
-                Attendance Outliers ({ATTENDANCE_OUTLIERS.length})
+                Attendance Outliers ({outlierList.length})
               </button>
             </div>
 
@@ -1133,7 +1144,7 @@ export const ExecutiveKpiDrilldownModal: React.FC<ExecutiveKpiDrilldownModalProp
                 </div>
 
                 <div className="grid grid-cols-7 gap-1 sm:gap-3 items-end h-[165px] pt-5 pb-2 border-b border-black/[0.06]">
-                  {DAILY_COLLECTION_TRENDS.map((entry, idx) => {
+                  {dailyTrends.map((entry, idx) => {
                     const heightPct = Math.max(16, Math.round((entry.collected / maxDaily) * 100));
                     const targetPct = Math.round((entry.target / maxDaily) * 100);
                     const metTarget = entry.collected >= entry.target;
@@ -1175,7 +1186,7 @@ export const ExecutiveKpiDrilldownModal: React.FC<ExecutiveKpiDrilldownModalProp
                 </div>
 
                 <div className="grid grid-cols-7 gap-1 sm:gap-3 pt-2 text-center">
-                  {DAILY_COLLECTION_TRENDS.map((entry, idx) => (
+                  {dailyTrends.map((entry, idx) => (
                     <div
                       key={`${entry.day}-${entry.dateLabel}-lbl`}
                       className={`text-[10px] sm:text-[11px] leading-tight ${
@@ -1236,7 +1247,7 @@ export const ExecutiveKpiDrilldownModal: React.FC<ExecutiveKpiDrilldownModalProp
                 <div className="p-3.5 rounded-2xl bg-[#FEF2F2]/70 border border-[#DC2626]/15">
                   <div className="text-[11.5px] text-[#991B1B]">Outliers Flagged</div>
                   <div className="text-[18px] font-semibold text-[#DC2626] tabular-nums mt-1">
-                    <AnimatedNumber value={ATTENDANCE_OUTLIERS.length} suffix=" groups" />
+                    <AnimatedNumber value={outlierList.length} suffix=" groups" />
                   </div>
                 </div>
                 <div className="p-3.5 rounded-2xl bg-[#F2F7F4] border border-[#3A8D6B]/15">

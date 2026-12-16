@@ -32,6 +32,7 @@ import type {
   AuditLogEntry,
   ChartPeriodOption,
   CurrencyCode,
+  MonthlyCollection,
   StaffMemberOverview} from '../types/school';
 import { COLLECTIONS_BY_PERIOD } from '../types/school';
 import { AnimatedMoney, AnimatedNumber } from './AnimatedNumber';
@@ -416,11 +417,16 @@ export const SchoolPulseAndBriefGrid: React.FC<SchoolPulseProps> = ({
 interface CollectionsTrendsCardProps {
   currency: CurrencyCode;
   hideNumbers: boolean;
+  /** Live monthly series (GH₵ thousands) — replaces the bundled preview data. */
+  liveFees?: MonthlyCollection[] | undefined;
+  liveAcademic?: MonthlyCollection[] | undefined;
 }
 
 export const CollectionsTrendsCard: React.FC<CollectionsTrendsCardProps> = ({
   currency,
   hideNumbers,
+  liveFees,
+  liveAcademic,
 }) => {
   const [period, setPeriod] = useState<ChartPeriodOption>('This Term');
   const [mode, setMode] = useState<'collections' | 'academic'>('collections');
@@ -438,7 +444,12 @@ export const CollectionsTrendsCard: React.FC<CollectionsTrendsCardProps> = ({
     return () => document.removeEventListener('mousedown', out);
   }, []);
 
-  const series = COLLECTIONS_BY_PERIOD[period];
+  const hasLive = mode === 'collections' ? !!liveFees : !!liveAcademic;
+  const rawSeries =
+    mode === 'collections'
+      ? (liveFees ?? COLLECTIONS_BY_PERIOD[period])
+      : (liveAcademic ?? COLLECTIONS_BY_PERIOD[period]);
+  const series = rawSeries.slice(-8);
   const totalCollected = series.reduce((s, d) => s + d.collected * 1000, 0);
   const latestAvg = series[series.length - 1]?.academicAvg ?? 85;
   const maxVal =
@@ -495,6 +506,7 @@ export const CollectionsTrendsCard: React.FC<CollectionsTrendsCardProps> = ({
               </button>
             </div>
 
+            {!hasLive && (
             <div ref={periodRef} className="relative">
               <button
                 type="button"
@@ -526,6 +538,7 @@ export const CollectionsTrendsCard: React.FC<CollectionsTrendsCardProps> = ({
                 </div>
               )}
             </div>
+            )}
           </div>
         </div>
       </div>
