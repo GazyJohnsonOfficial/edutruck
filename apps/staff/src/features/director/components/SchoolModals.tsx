@@ -24,7 +24,6 @@ import type {
   TimeframeOption} from '../types/school';
 import {
   ATTENDANCE_OUTLIERS,
-  AUTHORIZED_DELEGATES,
   DAILY_COLLECTION_TRENDS,
   formatMoney,
 } from '../types/school';
@@ -698,6 +697,7 @@ export const TermBriefModal: React.FC<TermBriefModalProps> = ({
 interface DelegateApprovalModalProps {
   open: boolean;
   targetItem: ApprovalRequest | null;
+  delegates: { name: string; role: string }[];
   onClose: () => void;
   onConfirmAwayDelegation: (payload: {
     delegateName: string;
@@ -720,12 +720,13 @@ interface DelegateApprovalModalProps {
 export const DelegateApprovalModal: React.FC<DelegateApprovalModalProps> = ({
   open,
   targetItem,
+  delegates,
   onClose,
   onConfirmAwayDelegation,
   onConfirmItemDelegation,
 }) => {
-  const todayIso = '2026-12-16';
-  const defaultEndIso = '2026-12-23';
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const defaultEndIso = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
 
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [startDate, setStartDate] = useState(todayIso);
@@ -747,7 +748,8 @@ export const DelegateApprovalModal: React.FC<DelegateApprovalModalProps> = ({
 
   if (!open) return null;
 
-  const delegate = AUTHORIZED_DELEGATES[selectedIdx] ?? AUTHORIZED_DELEGATES[0]!;
+  const delegate = delegates[selectedIdx] ?? delegates[0];
+  if (!delegate) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -842,7 +844,7 @@ export const DelegateApprovalModal: React.FC<DelegateApprovalModalProps> = ({
               onChange={(e) => setSelectedIdx(Number(e.target.value))}
               className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F7] border border-black/[0.06] text-[13.5px] font-medium text-[#171717] focus:outline-none focus:border-[#FF6A1A]"
             >
-              {AUTHORIZED_DELEGATES.map((d, idx) => (
+              {delegates.map((d, idx) => (
                 <option key={d.name} value={idx}>
                   {d.name} — {d.role}
                 </option>
@@ -1130,6 +1132,11 @@ export const ExecutiveKpiDrilldownModal: React.FC<ExecutiveKpiDrilldownModalProp
               </div>
 
               {/* 7-Day Interactive Bar Chart */}
+              {dailyTrends.length === 0 ? (
+                <div className="p-5 rounded-2xl bg-[#FAFAFA] border border-black/[0.05] text-[13px] text-[#777777]">
+                  No fee collections recorded for this period yet.
+                </div>
+              ) : (
               <div className="p-5 rounded-2xl bg-[#FAFAFA] border border-black/[0.05]">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                   <div>
@@ -1229,6 +1236,7 @@ export const ExecutiveKpiDrilldownModal: React.FC<ExecutiveKpiDrilldownModalProp
                   </div>
                 </div>
               </div>
+              )}
             </>
           ) : (
             <>

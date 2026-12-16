@@ -288,7 +288,9 @@ export function useOperationalData(): OperationalData {
               spent: 0,
               color: BUDGET_COLORS[i % BUDGET_COLORS.length] ?? '#FF6A1A',
             }))
-          : null,
+          : budget.data !== undefined || budgetLines.data !== undefined
+            ? []
+            : null,
     delegations: delegations.data
       ? delegations.data.map((d) => ({
           id: `live-del-${d.id}`,
@@ -486,15 +488,42 @@ export function mergeReportSchedules(
   reports: ReadyReport[],
   schedules: ReportScheduleRow[] | null,
 ): ReadyReport[] {
-  if (!schedules || schedules.length === 0) return reports;
+  // schedules === null means no live school (preview) — keep bundled defaults.
+  // An empty array means the school genuinely has no schedules configured.
+  if (schedules === null) return reports;
   const byKey = new Map(schedules.map((s) => [s.report_key, s]));
   return reports.map((r) => {
     const s = r.key ? byKey.get(r.key) : undefined;
-    if (!s) return r;
     return {
       ...r,
-      scheduleFrequency: SCHEDULE_FREQ[s.cadence] ?? 'None',
-      scheduledRecipient: s.recipients.join(', '),
+      scheduleFrequency: s ? (SCHEDULE_FREQ[s.cadence] ?? 'None') : 'None',
+      scheduledRecipient: s ? s.recipients.join(', ') : '',
+    };
+  });
+}
+
+/**
+ * Build the ready-made report catalog for live mode: titles/descriptions are
+ * product definitions, but last-generated and schedule info come from the
+ * real export_log / report_schedules rows — never bundled mock values.
+ */
+export function buildLiveReports(
+  catalog: ReadyReport[],
+  exportLogs: ExportLogRecord[] | null,
+  schedules: ReportScheduleRow[] | null,
+): ReadyReport[] {
+  const lastByKey = new Map<string, string>();
+  for (const e of exportLogs ?? []) {
+    if (e.reportTitle && !lastByKey.has(e.reportTitle)) lastByKey.set(e.reportTitle, e.exportedAt);
+  }
+  const schedByKey = new Map((schedules ?? []).map((s) => [s.report_key, s]));
+  return catalog.map((r) => {
+    const s = r.key ? schedByKey.get(r.key) : undefined;
+    return {
+      ...r,
+      lastGenerated: (r.key && lastByKey.get(r.key)) || 'Never',
+      scheduleFrequency: s ? (SCHEDULE_FREQ[s.cadence] ?? 'None') : 'None',
+      scheduledRecipient: s ? s.recipients.join(', ') : '',
     };
   });
 }

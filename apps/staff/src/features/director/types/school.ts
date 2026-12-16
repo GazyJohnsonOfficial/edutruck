@@ -1409,7 +1409,7 @@ export const INITIAL_REPORTS: ReadyReport[] = [
   {
     id: 'rep-1',
     key: 'results_summary',
-    title: 'Term 1 Academic Results Summary',
+    title: 'Academic Results Summary',
     category: 'Results',
     description: 'Class rankings, subject pass rates, term-on-term deltas, and pending marks.',
     lastGenerated: 'Today, 04:00 AM',

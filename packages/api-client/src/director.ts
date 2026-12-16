@@ -321,3 +321,16 @@ export async function markNotificationRead(id: string) {
     .eq('id', id);
   if (error) throw toAppError(error);
 }
+
+export async function deleteNotification(id: string) {
+  const supabase = getSupabase();
+  const { error } = await supabase.rpc('delete_notification', { p_id: id });
+  if (error) throw toAppError(error);
+}
+
+export async function clearReadNotifications(): Promise<number> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('clear_read_notifications');
+  if (error) throw toAppError(error);
+  return (data as number) ?? 0;
+}

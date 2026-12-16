@@ -29,8 +29,7 @@ import type {
   TimeframeOption} from '../types/school';
 import {
   ACADEMIC_TERM_TRENDS,
-  COLLECTIONS_GRANULARITY,
-  DEPARTMENT_BUDGET_BY_TIMEFRAME
+  COLLECTIONS_GRANULARITY
 } from '../types/school';
 import { AnimatedMoney, AnimatedNumber } from './AnimatedNumber';
 
@@ -506,6 +505,8 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
 
   const hasLiveDaily = !!dailyCollections && dailyCollections.length > 0;
   const hasLiveMonthly = !!monthlyCollections && monthlyCollections.length > 0;
+  // Provided (even empty) arrays mean live mode — never substitute bundled figures.
+  const isLiveCollections = dailyCollections !== undefined || monthlyCollections !== undefined;
 
   const series: { label: string; amount: number; receipts?: number }[] = (() => {
     if (granularity === 'Day' && hasLiveDaily) {
@@ -538,7 +539,7 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
     if (granularity === 'Term' && hasLiveMonthly) {
       return monthlyCollections!.slice(-5).map((m) => ({ label: m.label, amount: m.amount }));
     }
-    return COLLECTIONS_GRANULARITY[granularity];
+    return isLiveCollections ? [] : COLLECTIONS_GRANULARITY[granularity];
   })();
   const maxSeriesAmt = Math.max(...series.map((s) => s.amount), 1);
 
@@ -551,13 +552,17 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
 
   const todayEntry = hasLiveDaily ? dailyCollections![dailyCollections!.length - 1] : undefined;
   const todayCollections = todayEntry?.collected ??
-    COLLECTIONS_GRANULARITY.Day[COLLECTIONS_GRANULARITY.Day.length - 1]?.amount ?? 0;
+    (isLiveCollections
+      ? 0
+      : (COLLECTIONS_GRANULARITY.Day[COLLECTIONS_GRANULARITY.Day.length - 1]?.amount ?? 0));
   const todayReceipts = todayEntry?.receipts ?? null;
   const last7 = hasLiveDaily ? dailyCollections!.slice(-7) : [];
   const prev7 = hasLiveDaily ? dailyCollections!.slice(-14, -7) : [];
   const weekCollections = hasLiveDaily && last7.length > 0
     ? last7.reduce((s, d) => s + d.collected, 0)
-    : COLLECTIONS_GRANULARITY.Week[COLLECTIONS_GRANULARITY.Week.length - 1]?.amount ?? 0;
+    : isLiveCollections
+      ? 0
+      : (COLLECTIONS_GRANULARITY.Week[COLLECTIONS_GRANULARITY.Week.length - 1]?.amount ?? 0);
   const weekDeltaPct =
     hasLiveDaily && prev7.length > 0
       ? Math.round(
@@ -583,7 +588,7 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
           lead: '—',
           note: 'Live budget vs. actual',
         }))
-      : DEPARTMENT_BUDGET_BY_TIMEFRAME[timeframe];
+      : [];
   const deptTotalBudget = deptBreakdown.reduce((s, d) => s + d.budget, 0);
   const deptTotalActual = deptBreakdown.reduce((s, d) => s + d.actual, 0);
   const deptMaxScale = Math.max(...deptBreakdown.flatMap((d) => [d.budget, d.actual]), 1);

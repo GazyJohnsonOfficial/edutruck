@@ -11,6 +11,8 @@ import {
   delegateApprovalItem,
   logReportExport,
   markNotificationRead,
+  deleteNotification,
+  clearReadNotifications,
   rejectPayment,
   releaseReportCards,
   reviewMarkSheet,
@@ -22,7 +24,11 @@ import {
   type ApprovalDecision,
 } from '@edutrack/api-client';
 import { useDirectorData, mapFinanceSeriesToChart } from './data/use-director-data';
-import { mergeReportSchedules, useOperationalData } from './data/use-operational-data';
+import {
+  buildLiveReports,
+  mergeReportSchedules,
+  useOperationalData,
+} from './data/use-operational-data';
 import { useAccountData } from './data/use-account-data';
 import { useActiveSchool } from '../../lib/active-school';
 import {
@@ -71,6 +77,7 @@ import type {
   TimeframeOption,
   TopNavTab} from './types/school';
 import {
+  AUTHORIZED_DELEGATES,
   DEFAULT_BENTO_LAYOUT,
   INITIAL_ACADEMIC_PROGRAMS,
   INITIAL_APPROVALS,
@@ -273,6 +280,24 @@ const ROW_SPAN_MAP: Record<BentoWidgetId, string> = {
 
 const SPAN_CYCLE: BentoWidgetSpan[] = ['half', 'wide', 'narrow', 'full'];
 
+/** Neutral settings shown in live mode while the settings RPC is loading. */
+const LIVE_EMPTY_SETTINGS: SchoolSettingsSnapshot = {
+  schoolName: '—',
+  motto: '—',
+  academicYear: '—',
+  currentTerm: '—',
+  termDates: '—',
+  nextHoliday: '—',
+  gradingScheme: [],
+  feePolicy: {
+    gracePeriodDays: 0,
+    latePenaltyPct: 0,
+    siblingDiscountPct: 0,
+    bursarDailyCashLimit: 0,
+  },
+  branding: { primaryColor: '#191919', accentColor: '#FF6A1A', crestLabel: '—' },
+};
+
 export default function App() {
   const [initialLoad] = useState(loadInitialState);
   const [state, setState] = useState<PersistedState>(initialLoad.data);
@@ -321,6 +346,9 @@ export default function App() {
   const ops = useOperationalData();
   const account = useAccountData();
   const activeSchoolId = useActiveSchool((s) => s.schoolId);
+  // Live mode (a school is active) must never surface bundled Steadi preview
+  // data — empty results render as empty states instead of fake figures.
+  const isLive = !!activeSchoolId;
   const queryClient = useQueryClient();
   const refreshLiveData = () =>
     queryClient.invalidateQueries({ queryKey: ['director'] });
@@ -608,8 +636,9 @@ export default function App() {
               showToast(e instanceof Error ? e.message : 'Delegation failed', 'error')
             );
         }
+        const todayIso = new Date().toISOString().slice(0, 10);
         const status: ApprovalDelegation['status'] =
-          payload.startDate <= '2026-12-16' ? 'Active' : 'Scheduled';
+          payload.startDate <= todayIso ? 'Active' : 'Scheduled';
         const newDelegation: ApprovalDelegation = {
           id: `del-${Date.now()}`,
           delegator: directorProfile.fullName,
@@ -1173,7 +1202,22 @@ export default function App() {
   // Live KPIs are school-wide totals; per-timeframe fees come from the
   // finance_series (monthly) and daily_collections RPCs when available.
   const metrics = (() => {
-    if (!live.kpis) return baseMetrics;
+    if (!live.kpis) {
+      return isLive
+        ? {
+            enrolment: 0,
+            enrolmentDelta: '—',
+            attendanceRate: 0,
+            attendanceDelta: '—',
+            feesBilled: 0,
+            feesCollected: 0,
+            arrears: 0,
+            expenses: 0,
+            budget: 0,
+            staffCount: 0,
+          }
+        : baseMetrics;
+    }
     const k = live.kpis;
     const monthly = live.monthlyCollections;
     const lastMonth = monthly?.[monthly.length - 1];
@@ -1222,9 +1266,9 @@ export default function App() {
         };
     }
   })();
-  const baseApprovals = live.approvals ?? state.approvals;
-  const auditLogs = live.auditLogs ?? state.auditLogs;
-  const notifications = live.notifications ?? state.notifications;
+  const baseApprovals = live.approvals ?? (isLive ? [] : state.approvals);
+  const auditLogs = live.auditLogs ?? (isLive ? [] : state.auditLogs);
+  const notifications = live.notifications ?? (isLive ? [] : state.notifications);
   const liveFeesChart = live.financeSeries ? mapFinanceSeriesToChart(live.financeSeries) : undefined;
   const liveAcademicChart = live.academicTrends
     ? live.academicTrends.map((t) => ({
@@ -1233,24 +1277,41 @@ export default function App() {
         academicAvg: t.schoolMean,
       }))
     : undefined;
-  const liveClasses = live.classPerformance ?? state.classes;
-  const staff = ops.staff ?? state.staff;
-  const leaveRequests = ops.leaveRequests ?? state.leaveRequests;
-  const expenses = ops.expenses ?? state.expenses;
-  const budgetLines = ops.budgetLines ?? state.budgetLines;
-  const cashierSessions = ops.cashierSessions ?? state.cashierSessions;
-  const delegations = ops.delegations ?? state.delegations;
-  const notices = ops.notices ?? state.notices;
-  const exportLogs = ops.exportLogs ?? state.exportLogs;
-  const changeRequests = ops.changeRequests ?? state.changeRequests;
-  const reports = mergeReportSchedules(state.reports, ops.reportSchedules);
-  const academicPrograms = ops.academicPrograms ?? state.academicPrograms;
-  const schoolSettings = ops.schoolSettings ?? state.schoolSettings;
-  const pettyCashBalance = ops.pettyCashBalance ?? state.pettyCashBalance;
-  const discountRefunds = ops.discountRefunds ?? state.discountRefunds;
-  const schoolRoles = ops.schoolRoles ?? SCHOOL_ROLES;
+  const liveClasses = live.classPerformance ?? (isLive ? [] : state.classes);
+  const staff = ops.staff ?? (isLive ? [] : state.staff);
+  const leaveRequests = ops.leaveRequests ?? (isLive ? [] : state.leaveRequests);
+  const expenses = ops.expenses ?? (isLive ? [] : state.expenses);
+  const budgetLines = ops.budgetLines ?? (isLive ? [] : state.budgetLines);
+  const cashierSessions = ops.cashierSessions ?? (isLive ? [] : state.cashierSessions);
+  const delegations = ops.delegations ?? (isLive ? [] : state.delegations);
+  const notices = ops.notices ?? (isLive ? [] : state.notices);
+  const reportTitleByKey = new Map(
+    state.reports.filter((r) => r.key).map((r) => [r.key as string, r.title])
+  );
+  const exportLogs = (ops.exportLogs ?? (isLive ? [] : state.exportLogs)).map((ex) => ({
+    ...ex,
+    reportTitle: reportTitleByKey.get(ex.reportTitle) ?? ex.reportTitle,
+  }));
+  const changeRequests = ops.changeRequests ?? (isLive ? [] : state.changeRequests);
+  const reports = isLive
+    ? buildLiveReports(state.reports, ops.exportLogs, ops.reportSchedules)
+    : mergeReportSchedules(state.reports, ops.reportSchedules);
+  const academicPrograms = ops.academicPrograms ?? (isLive ? [] : state.academicPrograms);
+  const schoolSettings = ops.schoolSettings ?? (isLive ? LIVE_EMPTY_SETTINGS : state.schoolSettings);
+  const pettyCashBalance = ops.pettyCashBalance ?? (isLive ? 0 : state.pettyCashBalance);
+  const discountRefunds = ops.discountRefunds ?? (isLive ? [] : state.discountRefunds);
+  const schoolRoles = ops.schoolRoles ?? (isLive ? [] : SCHOOL_ROLES);
   const directorProfile = account.profile ?? state.directorProfile;
   const sessions = account.sessions ?? state.sessions;
+  // Delegate picker: real active staff in live mode, preview list otherwise.
+  const delegateOptions = isLive
+    ? (ops.directory ?? [])
+        .filter((d) => d.status === 'active')
+        .map((d) => ({
+          name: d.full_name,
+          role: d.roles.map((r) => r.replace(/_/g, ' ')).join(', ') || 'Staff',
+        }))
+    : AUTHORIZED_DELEGATES;
   const delegationLogs: DelegationLogEntry[] = [
     ...(ops.delegations ?? []).map((d) => ({
       id: `dlog-live-${d.id}`,
@@ -1262,7 +1323,8 @@ export default function App() {
       reason: d.reason,
       loggedAt: d.createdAt,
     })),
-    ...state.delegationLogs,
+    // Bundled log entries are preview-only; never mix them into live mode.
+    ...(!isLive ? state.delegationLogs : []),
   ];
   // Surface item-level delegations recorded in approval_delegations onto the
   // matching queue items (matched by the title captured at delegation time).
@@ -1345,8 +1407,8 @@ export default function App() {
           <CollectionsTrendsCard
             currency={state.currency}
             hideNumbers={state.hideNumbers}
-            liveFees={liveFeesChart}
-            liveAcademic={liveAcademicChart}
+            liveFees={liveFeesChart ?? (isLive ? [] : undefined)}
+            liveAcademic={liveAcademicChart ?? (isLive ? [] : undefined)}
           />
         );
       case 'pending-approvals':
@@ -1449,12 +1511,21 @@ export default function App() {
           onChangeLanguage={(lang) => setState((p) => ({ ...p, language: lang }))}
           notifications={notifications}
           directorProfile={directorProfile}
-          onMarkAllRead={() =>
+          onMarkAllRead={() => {
             setState((p) => ({
               ...p,
               notifications: p.notifications.map((n) => ({ ...n, unread: false })),
-            }))
-          }
+            }));
+            if (live.notifications) {
+              void Promise.all(
+                live.notifications
+                  .filter((n) => n.unread)
+                  .map((n) => markNotificationRead(n.id.replace('live-notif-', '')))
+              )
+                .then(refreshLiveData)
+                .catch(() => showToast('Could not sync read status', 'error'));
+            }
+          }}
           onResetDemoData={handleResetDemoData}
           onOpenCommandPalette={() => setCommandOpen(true)}
           onLogout={handleLogout}
@@ -1693,18 +1764,29 @@ export default function App() {
                     .catch(() => showToast('Could not update notification', 'error'));
                 }
               }}
-              onDeleteNotification={(id) =>
+              onDeleteNotification={(id) => {
                 setState((p) => ({
                   ...p,
                   notifications: p.notifications.filter((n) => n.id !== id),
-                }))
-              }
+                }));
+                if (live.notifications && id.startsWith('live-notif-')) {
+                  void deleteNotification(id.replace('live-notif-', ''))
+                    .then(refreshLiveData)
+                    .catch(() => showToast('Could not delete notification', 'error'));
+                }
+              }}
               onClearRead={() => {
                 setState((p) => ({
                   ...p,
                   notifications: p.notifications.filter((n) => n.unread),
                 }));
-                showToast('Cleared read notifications');
+                if (live.notifications) {
+                  void clearReadNotifications()
+                    .then(refreshLiveData)
+                    .catch(() => showToast('Could not clear notifications', 'error'));
+                } else {
+                  showToast('Cleared read notifications');
+                }
               }}
               onJumpToApprovals={() => {
                 setActiveNav('Governance');
@@ -1714,10 +1796,10 @@ export default function App() {
           ) : activeNav === 'Academic' ? (
             <AcademicOverviewView
               classes={liveClasses}
-              subjects={live.subjectPerformance ?? state.subjects}
+              subjects={live.subjectPerformance ?? (isLive ? [] : state.subjects)}
               enrolment={metrics.enrolment}
               enrolmentDelta={metrics.enrolmentDelta}
-              academicTrends={live.academicTrends ?? undefined}
+              academicTrends={live.academicTrends ?? (isLive ? [] : undefined)}
               onApproveResultOverride={handleApproveResultOverride}
             />
           ) : activeNav === 'Finance' ? (
@@ -1735,10 +1817,10 @@ export default function App() {
               approvals={approvals}
               discountRefunds={discountRefunds}
               pettyCashBalance={pettyCashBalance}
-              dailyCollections={live.dailyCollections ?? undefined}
-              monthlyCollections={live.monthlyCollections ?? undefined}
-              arrearsByClass={live.arrearsByClass ?? undefined}
-              paymentMethods={live.paymentMethodMix ?? undefined}
+              dailyCollections={live.dailyCollections ?? (isLive ? [] : undefined)}
+              monthlyCollections={live.monthlyCollections ?? (isLive ? [] : undefined)}
+              arrearsByClass={live.arrearsByClass ?? (isLive ? [] : undefined)}
+              paymentMethods={live.paymentMethodMix ?? (isLive ? [] : undefined)}
               onApproveItem={handleApproveRequest}
               onDeclineItem={handleDeclineRequest}
             />
@@ -2101,13 +2183,14 @@ export default function App() {
         budget={metrics.budget}
         onOpenFinance={() => setActiveNav('Finance')}
         onOpenAcademic={() => setActiveNav('Academic')}
-        dailyCollections={live.dailyCollections ?? undefined}
-        attendanceOutliersData={live.attendanceOutliers ?? undefined}
+        dailyCollections={live.dailyCollections ?? (isLive ? [] : undefined)}
+        attendanceOutliersData={live.attendanceOutliers ?? (isLive ? [] : undefined)}
       />
 
       <DelegateApprovalModal
         open={delegateModalOpen}
         targetItem={delegateTargetItem}
+        delegates={delegateOptions}
         onClose={() => {
           setDelegateModalOpen(false);
           setDelegateTargetItem(null);

@@ -451,7 +451,7 @@ export const CollectionsTrendsCard: React.FC<CollectionsTrendsCardProps> = ({
       : (liveAcademic ?? COLLECTIONS_BY_PERIOD[period]);
   const series = rawSeries.slice(-8);
   const totalCollected = series.reduce((s, d) => s + d.collected * 1000, 0);
-  const latestAvg = series[series.length - 1]?.academicAvg ?? 85;
+  const latestAvg = series[series.length - 1]?.academicAvg ?? 0;
   const maxVal =
     mode === 'collections'
       ? Math.max(...series.map((s) => s.collected), 100)
