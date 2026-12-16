@@ -35,7 +35,16 @@ export type ApprovalCategory =
   | 'Admissions'
   | 'Discount'
   | 'Reconciliation'
-  | 'Result Override';
+  | 'Result Override'
+  | 'Payment Verification'
+  | 'Mark Correction'
+  | 'Marks Review';
+
+/** Backend row a live approval item decides; absent on bundled preview items. */
+export interface ApprovalSourceRef {
+  kind: 'adjustment' | 'refund' | 'payment' | 'mark_correction' | 'mark_sheet';
+  id: string;
+}
 
 export type DelegationScope =
   | 'All Approvals'
@@ -86,6 +95,7 @@ export interface ApprovalRequest {
   delegatedTo?: string | undefined;
   delegatedDates?: string | undefined;
   delegatedNote?: string | undefined;
+  source?: ApprovalSourceRef | undefined;
 }
 
 export interface DiscountRefundEntry {

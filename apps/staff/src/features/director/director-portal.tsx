@@ -1,4 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  decideAdjustment,
+  decideMarkCorrection,
+  decideRefund,
+  markNotificationRead,
+  rejectPayment,
+  reviewMarkSheet,
+  verifyPayment,
+  type ApprovalDecision,
+} from '@edutrack/api-client';
+import { useDirectorData } from './data/use-director-data';
 import {
   Calendar,
   ChevronDown,
@@ -289,6 +301,13 @@ export default function App() {
     variant: 'default' | 'error';
   } | null>(null);
 
+  /* Live backend data (RLS/RPC-gated). Falls back to bundled preview data
+     when there is no active school or the queries fail. */
+  const live = useDirectorData();
+  const queryClient = useQueryClient();
+  const refreshLiveData = () =>
+    queryClient.invalidateQueries({ queryKey: ['director'] });
+
   const timeframeRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -443,6 +462,40 @@ export default function App() {
 
   /* ─── Director Approval, Export & Oversight Handlers ─── */
   const commitApprovalDecision = (req: ApprovalRequest, decision: 'Approved' | 'Declined') => {
+    // Live items decide through the permission-checked RPCs; preview items
+    // only mutate local state.
+    if (req.source) {
+      const src = req.source;
+      const rpcDecision: ApprovalDecision = decision === 'Approved' ? 'approved' : 'rejected';
+      void (async () => {
+        try {
+          switch (src.kind) {
+            case 'adjustment':
+              await decideAdjustment(src.id, rpcDecision);
+              break;
+            case 'refund':
+              await decideRefund(src.id, rpcDecision);
+              break;
+            case 'payment':
+              if (rpcDecision === 'approved') await verifyPayment(src.id);
+              else await rejectPayment(src.id);
+              break;
+            case 'mark_correction':
+              await decideMarkCorrection(src.id, rpcDecision);
+              break;
+            case 'mark_sheet':
+              await reviewMarkSheet(
+                src.id,
+                rpcDecision === 'approved' ? 'approved' : 'returned'
+              );
+              break;
+          }
+          await refreshLiveData();
+        } catch (e) {
+          showToast(e instanceof Error ? e.message : 'Decision failed', 'error');
+        }
+      })();
+    }
     const audit = appendAuditEntry(
       `${decision} ${req.category}: ${req.title}`,
       'Approvals',
@@ -959,9 +1012,27 @@ export default function App() {
   };
 
   /* ─── Derived Metrics ─── */
-  const metrics = TIMEFRAME_METRICS[timeframe];
-  const pendingApprovalsCount = state.approvals.filter((a) => a.status === 'Pending').length;
-  const unusualAlerts = state.auditLogs.filter((l) => l.unusual);
+  const baseMetrics = TIMEFRAME_METRICS[timeframe];
+  // Live KPIs are school-wide totals; surface them on the default timeframe.
+  const metrics =
+    live.kpis && timeframe === 'This Term'
+      ? {
+          ...baseMetrics,
+          enrolment: live.kpis.enrolment,
+          staffCount: live.kpis.staffCount,
+          feesBilled: live.kpis.feesBilled,
+          feesCollected: live.kpis.feesCollected,
+          arrears: live.kpis.arrears,
+          ...(live.kpis.attendanceRate != null
+            ? { attendanceRate: live.kpis.attendanceRate }
+            : {}),
+        }
+      : baseMetrics;
+  const approvals = live.approvals ?? state.approvals;
+  const auditLogs = live.auditLogs ?? state.auditLogs;
+  const notifications = live.notifications ?? state.notifications;
+  const pendingApprovalsCount = approvals.filter((a) => a.status === 'Pending').length;
+  const unusualAlerts = auditLogs.filter((l) => l.unusual);
   const unusualAlertsCount = unusualAlerts.length;
   const missingMarksCount = state.classes.filter((c) => c.reportStatus === 'Missing Marks').length;
   const schoolMeanScore =
@@ -1028,7 +1099,7 @@ export default function App() {
       case 'pending-approvals':
         return (
           <PendingApprovalsDarkCard
-            approvals={state.approvals}
+            approvals={approvals}
             activeDelegation={activeDelegation}
             currency={state.currency}
             hideNumbers={state.hideNumbers}
@@ -1044,7 +1115,7 @@ export default function App() {
       case 'recent-audit':
         return (
           <RecentAuditCard
-            auditLogs={state.auditLogs}
+            auditLogs={auditLogs}
             onViewFullAudit={() => {
               setActiveNav('Governance');
               setGovernanceTab('Audit');
@@ -1123,7 +1194,7 @@ export default function App() {
           }}
           language={state.language}
           onChangeLanguage={(lang) => setState((p) => ({ ...p, language: lang }))}
-          notifications={state.notifications}
+          notifications={notifications}
           directorProfile={state.directorProfile}
           onMarkAllRead={() =>
             setState((p) => ({
@@ -1339,22 +1410,36 @@ export default function App() {
             />
           ) : activeNav === 'Notifications' ? (
             <NotificationsCenterPage
-              notifications={state.notifications}
+              notifications={notifications}
               onMarkAllRead={() => {
                 setState((p) => ({
                   ...p,
                   notifications: p.notifications.map((n) => ({ ...n, unread: false })),
                 }));
+                if (live.notifications) {
+                  void Promise.all(
+                    live.notifications
+                      .filter((n) => n.unread)
+                      .map((n) => markNotificationRead(n.id.replace('live-notif-', '')))
+                  )
+                    .then(refreshLiveData)
+                    .catch(() => showToast('Could not sync read status', 'error'));
+                }
                 showToast('All alerts marked as read');
               }}
-              onToggleRead={(id) =>
+              onToggleRead={(id) => {
                 setState((p) => ({
                   ...p,
                   notifications: p.notifications.map((n) =>
                     n.id === id ? { ...n, unread: !n.unread } : n
                   ),
-                }))
-              }
+                }));
+                if (live.notifications && id.startsWith('live-notif-')) {
+                  void markNotificationRead(id.replace('live-notif-', ''))
+                    .then(refreshLiveData)
+                    .catch(() => showToast('Could not update notification', 'error'));
+                }
+              }}
               onDeleteNotification={(id) =>
                 setState((p) => ({
                   ...p,
@@ -1393,7 +1478,7 @@ export default function App() {
               expenses={state.expenses}
               budgetLines={state.budgetLines}
               cashierSessions={state.cashierSessions}
-              approvals={state.approvals}
+              approvals={approvals}
               discountRefunds={state.discountRefunds}
               pettyCashBalance={state.pettyCashBalance}
               onApproveItem={handleApproveRequest}
@@ -1438,7 +1523,7 @@ export default function App() {
 
               {governanceTab === 'Approvals' && (
                 <ApprovalsQueueView
-                  approvals={state.approvals}
+                  approvals={approvals}
                   delegations={state.delegations}
                   delegationLogs={state.delegationLogs}
                   currency={state.currency}
@@ -1452,7 +1537,7 @@ export default function App() {
                 />
               )}
               {governanceTab === 'Audit' && (
-                <AuditAndActivityView auditLogs={state.auditLogs} />
+                <AuditAndActivityView auditLogs={auditLogs} />
               )}
               {governanceTab === 'Reports' && (
                 <ReportsAndExportsView
@@ -1671,8 +1756,8 @@ export default function App() {
         onClose={() => setCommandOpen(false)}
         currency={state.currency}
         hideNumbers={state.hideNumbers}
-        approvals={state.approvals}
-        auditLogs={state.auditLogs}
+        approvals={approvals}
+        auditLogs={auditLogs}
         onNavigate={(nav, govTab) => {
           setActiveNav(nav);
           if (govTab) setGovernanceTab(govTab);

@@ -593,6 +593,9 @@ export const ApprovalsQueueView: React.FC<ApprovalsQueueViewProps> = ({
                     'Discount',
                     'Reconciliation',
                     'Result Override',
+                    'Payment Verification',
+                    'Mark Correction',
+                    'Marks Review',
                   ] as ApprovalCategory[]
                 ).map((cat) => (
                   <option key={cat} value={cat}>
