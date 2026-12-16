@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.turbo/
+.env
+.env.*
+!.env.example
+*.local
+.DS_Store
+coverage/
+playwright-report/
+test-results/
+supabase/.branches/
+supabase/.temp/
+vite.config.ts.timestamp-*.mjs

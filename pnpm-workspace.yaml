@@ -1,0 +1,11 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "workers/*"
+  - "e2e"
+
+allowBuilds:
+  esbuild: true
+  sharp: true
+  '@swc/core': true
+  workerd: true

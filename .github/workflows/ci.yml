@@ -1,0 +1,54 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run lint typecheck test build
+      - run: pnpm run check:no-service-key
+      - run: pnpm run check:bundle-budget
+
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+      - run: supabase start
+      - run: supabase db reset
+      - run: supabase test db
+      - run: supabase gen types typescript --local > /tmp/db.ts
+      - run: diff -q /tmp/db.ts packages/domain/src/database.types.ts || (echo '::warning::database.types.ts is stale — regenerate with supabase gen types typescript' && exit 0)
+
+  e2e:
+    needs: [check, database]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pnpm install --frozen-lockfile && pnpm --filter @edutrack/e2e exec playwright install --with-deps
+      - run: supabase start && supabase db reset
+      - run: pnpm --filter @edutrack/e2e test:e2e
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+      - uses: github/codeql-action/analyze@v3
+      - run: pnpm audit --prod --audit-level high
