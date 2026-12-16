@@ -1,8 +1,8 @@
 import { useEffect, useMemo } from 'react';
-import { Navigate, Outlet, useSearchParams } from 'react-router';
+import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router';
 import { useSession } from '../../lib/session';
 import { useActiveSchool } from '../../lib/active-school';
-import { useMemberships } from '../../features/permissions/use-permissions';
+import { useMemberships, usePermissions } from '../../features/permissions/use-permissions';
 import { AppSidebar } from './app-sidebar';
 import { AppTopbar } from './app-topbar';
 import { FullPageSpinner } from './auth-layout';
@@ -36,11 +36,17 @@ export function AppShell() {
     () => memberships?.find((m) => m.membership.school_id === schoolId),
     [memberships, schoolId],
   );
+  const { permissions } = usePermissions();
+  const { pathname } = useLocation();
+  // The executive portal ships its own full-screen chrome — render it bare.
+  const isExecutiveHome = pathname === '/app' && permissions.has('dashboard.leadership');
 
   if (loading || membershipsLoading) return <FullPageSpinner />;
   if (!session) return <Navigate to="/login" replace />;
   if (!schoolId) return <Navigate to="/school-select" replace />;
   if (!school) return <Navigate to="/school-select" replace />;
+
+  if (isExecutiveHome) return <Outlet />;
 
   return (
     <div className="flex min-h-screen">
