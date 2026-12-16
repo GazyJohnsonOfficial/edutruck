@@ -18,7 +18,16 @@ export const useSessionStore = create<SessionState>((set) => ({
 
 /** Subscribe once to auth state; keep the Zustand session slice current. */
 export function initAuthListener() {
-  const supabase = getSupabase();
+  let supabase: ReturnType<typeof getSupabase>;
+  try {
+    supabase = getSupabase();
+  } catch {
+    // No Supabase env configured (e.g. UI-only dev before `supabase start`).
+    // Render the app signed-out instead of crashing to a blank page.
+    console.warn('Supabase env vars missing — running without auth backend.');
+    useSessionStore.getState().setSession(null);
+    return;
+  }
   supabase.auth.getSession().then(({ data }) => {
     useSessionStore.getState().setSession(data.session);
   });

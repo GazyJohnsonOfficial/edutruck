@@ -26,7 +26,14 @@ export function SignInPage() {
   async function onSubmit(values: FormValues) {
     setBusy(true);
     setError(null);
-    const supabase = getSupabase();
+    let supabase: ReturnType<typeof getSupabase>;
+    try {
+      supabase = getSupabase();
+    } catch {
+      setBusy(false);
+      setError('Sign-in is not configured yet — the database is not running.');
+      return;
+    }
     const { error: signInError } = await supabase.auth.signInWithPassword({
       email: values.email,
       password: values.password,
