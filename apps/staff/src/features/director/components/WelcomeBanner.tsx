@@ -8,7 +8,6 @@ import {
   X,
   CheckCircle2,
   Megaphone,
-  ShieldCheck,
 } from 'lucide-react';
 import type { ApprovalDelegation } from '../types/school';
 
@@ -103,11 +102,6 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
               <span aria-hidden="true">·</span>
               <span className="text-[#FF6A1A] font-semibold">
                 {currentTerm} · {academicYear}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 text-[#2F7A5B]">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                MFA Verified
               </span>
               {activeDelegation && (
                 <>
