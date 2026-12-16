@@ -22,11 +22,7 @@ import type {
   DelegationScope,
   ReadyReport,
   TimeframeOption} from '../types/school';
-import {
-  ATTENDANCE_OUTLIERS,
-  DAILY_COLLECTION_TRENDS,
-  formatMoney,
-} from '../types/school';
+import { formatMoney } from '../types/school';
 import { InlineFieldError } from './ErrorStateBanner';
 import { AnimatedMoney, AnimatedNumber } from './AnimatedNumber';
 
@@ -1013,8 +1009,8 @@ export const ExecutiveKpiDrilldownModal: React.FC<ExecutiveKpiDrilldownModalProp
 
   if (!focus) return null;
 
-  const dailyTrends = dailyCollections ?? DAILY_COLLECTION_TRENDS;
-  const outlierList = attendanceOutliersData ?? ATTENDANCE_OUTLIERS;
+  const dailyTrends = dailyCollections ?? [];
+  const outlierList = attendanceOutliersData ?? [];
 
   const maxDaily = Math.max(
     ...dailyTrends.flatMap((d) => [d.collected, d.target]),

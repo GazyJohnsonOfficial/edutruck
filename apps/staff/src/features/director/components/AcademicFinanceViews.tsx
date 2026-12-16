@@ -27,10 +27,6 @@ import type {
   SubjectPerformance,
   DailyCollectionTrend,
   TimeframeOption} from '../types/school';
-import {
-  ACADEMIC_TERM_TRENDS,
-  COLLECTIONS_GRANULARITY
-} from '../types/school';
 import { AnimatedMoney, AnimatedNumber } from './AnimatedNumber';
 
 /* ─── Separation-of-Duties Banner ─── */
@@ -64,7 +60,7 @@ export const AcademicOverviewView: React.FC<AcademicOverviewProps> = ({
   academicTrends,
   onApproveResultOverride,
 }) => {
-  const trends = academicTrends ?? ACADEMIC_TERM_TRENDS;
+  const trends = academicTrends ?? [];
   const [statusFilter, setStatusFilter] = useState<'All' | 'Published' | 'Ready for Release' | 'Missing Marks'>('All');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -442,7 +438,6 @@ interface FinanceAndSpendingViewProps {
   feesBilled: number;
   feesCollected: number;
   arrears: number;
-  classes: ClassPerformance[];
   expenses: ExpenseEntry[];
   budgetLines: BudgetLine[];
   cashierSessions: CashierSession[];
@@ -464,7 +459,6 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
   feesBilled,
   feesCollected,
   arrears,
-  classes,
   expenses,
   budgetLines,
   cashierSessions,
@@ -505,8 +499,6 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
 
   const hasLiveDaily = !!dailyCollections && dailyCollections.length > 0;
   const hasLiveMonthly = !!monthlyCollections && monthlyCollections.length > 0;
-  // Provided (even empty) arrays mean live mode — never substitute bundled figures.
-  const isLiveCollections = dailyCollections !== undefined || monthlyCollections !== undefined;
 
   const series: { label: string; amount: number; receipts?: number }[] = (() => {
     if (granularity === 'Day' && hasLiveDaily) {
@@ -539,7 +531,7 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
     if (granularity === 'Term' && hasLiveMonthly) {
       return monthlyCollections!.slice(-5).map((m) => ({ label: m.label, amount: m.amount }));
     }
-    return isLiveCollections ? [] : COLLECTIONS_GRANULARITY[granularity];
+    return [];
   })();
   const maxSeriesAmt = Math.max(...series.map((s) => s.amount), 1);
 
@@ -551,18 +543,13 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
     .reduce((s, d) => s + d.amount, 0);
 
   const todayEntry = hasLiveDaily ? dailyCollections![dailyCollections!.length - 1] : undefined;
-  const todayCollections = todayEntry?.collected ??
-    (isLiveCollections
-      ? 0
-      : (COLLECTIONS_GRANULARITY.Day[COLLECTIONS_GRANULARITY.Day.length - 1]?.amount ?? 0));
+  const todayCollections = todayEntry?.collected ?? 0;
   const todayReceipts = todayEntry?.receipts ?? null;
   const last7 = hasLiveDaily ? dailyCollections!.slice(-7) : [];
   const prev7 = hasLiveDaily ? dailyCollections!.slice(-14, -7) : [];
   const weekCollections = hasLiveDaily && last7.length > 0
     ? last7.reduce((s, d) => s + d.collected, 0)
-    : isLiveCollections
-      ? 0
-      : (COLLECTIONS_GRANULARITY.Week[COLLECTIONS_GRANULARITY.Week.length - 1]?.amount ?? 0);
+    : 0;
   const weekDeltaPct =
     hasLiveDaily && prev7.length > 0
       ? Math.round(
@@ -945,12 +932,7 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
                 </h3>
               </div>
               <div className="space-y-3.5">
-                {(paymentMethods ?? [
-                  { label: 'Bank Transfer / School Desk', sharePct: 54, total: 0 },
-                  { label: 'Parent Portal Card', sharePct: 29, total: 0 },
-                  { label: 'MTN / Telecel Mobile Money', sharePct: 12, total: 0 },
-                  { label: 'Cash at Bursar Desk', sharePct: 5, total: 0 },
-                ]).map((m, idx) => {
+                {(paymentMethods ?? []).map((m, idx) => {
                   const colors = ['#191919', '#FF6A1A', '#3A8D6B', '#9CA3AF', '#6366F1', '#F59E0B'];
                   const pct = Math.round(m.sharePct);
                   const amt = m.total > 0 ? m.total : Math.round((feesCollected * pct) / 100);
@@ -988,7 +970,7 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
                 </span>
               </div>
               <div className="space-y-3">
-                {(arrearsByClass ?? classes.map((c) => ({ className: c.className, balance: c.arrearsAmount }))).map(
+                {(arrearsByClass ?? []).map(
                   (row, idx) => {
                     const totalArrears = arrearsByClass
                       ? arrearsByClass.reduce((s, r) => s + r.balance, 0)

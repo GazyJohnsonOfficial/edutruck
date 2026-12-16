@@ -483,25 +483,6 @@ const SCHEDULE_FREQ: Record<ReportScheduleRow['cadence'], ReadyReport['scheduleF
   paused: 'None',
 };
 
-/** Overlay live report_schedules rows onto the report catalog. */
-export function mergeReportSchedules(
-  reports: ReadyReport[],
-  schedules: ReportScheduleRow[] | null,
-): ReadyReport[] {
-  // schedules === null means no live school (preview) — keep bundled defaults.
-  // An empty array means the school genuinely has no schedules configured.
-  if (schedules === null) return reports;
-  const byKey = new Map(schedules.map((s) => [s.report_key, s]));
-  return reports.map((r) => {
-    const s = r.key ? byKey.get(r.key) : undefined;
-    return {
-      ...r,
-      scheduleFrequency: s ? (SCHEDULE_FREQ[s.cadence] ?? 'None') : 'None',
-      scheduledRecipient: s ? s.recipients.join(', ') : '',
-    };
-  });
-}
-
 /**
  * Build the ready-made report catalog for live mode: titles/descriptions are
  * product definitions, but last-generated and schedule info come from the

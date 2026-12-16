@@ -30,11 +30,9 @@ import type {
   ApprovalRequest,
   AuditCategory,
   AuditLogEntry,
-  ChartPeriodOption,
   CurrencyCode,
   MonthlyCollection,
   StaffMemberOverview} from '../types/school';
-import { COLLECTIONS_BY_PERIOD } from '../types/school';
 import { AnimatedMoney, AnimatedNumber } from './AnimatedNumber';
 
 /* ─── Card 1: Fees Billed vs Collected & Arrears ─── */
@@ -443,27 +441,13 @@ export const CollectionsTrendsCard: React.FC<CollectionsTrendsCardProps> = ({
   liveFees,
   liveAcademic,
 }) => {
-  const [period, setPeriod] = useState<ChartPeriodOption>('This Term');
   const [mode, setMode] = useState<'collections' | 'academic'>('collections');
-  const [periodOpen, setPeriodOpen] = useState(false);
   const [hoveredIdx, setHoveredIdx] = useState<number>(0);
-  const periodRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const out = (e: MouseEvent) => {
-      if (periodRef.current && !periodRef.current.contains(e.target as Node)) {
-        setPeriodOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', out);
-    return () => document.removeEventListener('mousedown', out);
-  }, []);
-
-  const hasLive = mode === 'collections' ? !!liveFees : !!liveAcademic;
   const rawSeries =
     mode === 'collections'
-      ? (liveFees ?? COLLECTIONS_BY_PERIOD[period])
-      : (liveAcademic ?? COLLECTIONS_BY_PERIOD[period]);
+      ? (liveFees ?? [])
+      : (liveAcademic ?? []);
   const series = rawSeries.slice(-8);
   const totalCollected = series.reduce((s, d) => s + d.collected * 1000, 0);
   const latestAvg = series[series.length - 1]?.academicAvg ?? 0;
@@ -471,6 +455,20 @@ export const CollectionsTrendsCard: React.FC<CollectionsTrendsCardProps> = ({
     mode === 'collections'
       ? Math.max(...series.map((s) => s.collected), 100)
       : 100;
+  // Real period-over-period delta from the live series; '—' when <2 points.
+  const deltaLabel = (() => {
+    if (series.length < 2) return '—';
+    const last = series[series.length - 1]!;
+    const prev = series[series.length - 2]!;
+    if (mode === 'collections') {
+      if (!prev.collected) return '—';
+      const pct = ((last.collected - prev.collected) / prev.collected) * 100;
+      return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% vs prior period`;
+    }
+    if (!prev.academicAvg) return '—';
+    const pts = last.academicAvg - prev.academicAvg;
+    return `${pts >= 0 ? '+' : ''}${pts.toFixed(1)} pts vs prior period`;
+  })();
 
   return (
     <section className="bg-white rounded-[24px] p-6 shadow-[0_1px_3px_rgba(0,0,0,0.02)] border border-black/[0.03] flex flex-col justify-between">
@@ -490,7 +488,7 @@ export const CollectionsTrendsCard: React.FC<CollectionsTrendsCardProps> = ({
               </span>
               <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#3A8D6B]">
                 <TrendingUp className="w-3.5 h-3.5" />
-                {mode === 'collections' ? '+6.4% vs prior term' : '+3.8 pts vs Term 0'}
+                {deltaLabel}
               </span>
             </div>
           </div>
@@ -520,40 +518,6 @@ export const CollectionsTrendsCard: React.FC<CollectionsTrendsCardProps> = ({
                 Results
               </button>
             </div>
-
-            {!hasLive && (
-            <div ref={periodRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setPeriodOpen(!periodOpen)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F6F6F6] hover:bg-[#EFEFEF] text-[12px] font-medium text-[#222222] cursor-pointer"
-              >
-                <span>{period}</span>
-                <ChevronDown className="w-3.5 h-3.5 text-[#666666]" />
-              </button>
-              {periodOpen && (
-                <div className="absolute right-0 mt-1.5 w-36 bg-white rounded-2xl shadow-[0_10px_28px_rgba(0,0,0,0.1)] border border-black/[0.06] p-1.5 z-30">
-                  {(['This Term', 'Academic Year', 'Last Year'] as ChartPeriodOption[]).map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => {
-                        setPeriod(opt);
-                        setPeriodOpen(false);
-                      }}
-                      className={`w-full text-left px-3 py-1.5 rounded-xl text-[12px] font-medium cursor-pointer ${
-                        period === opt
-                          ? 'bg-[#FFF3EB] text-[#FF6A1A]'
-                          : 'text-[#222222] hover:bg-[#F5F5F5]'
-                      }`}
-                    >
-                      {opt}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            )}
           </div>
         </div>
       </div>

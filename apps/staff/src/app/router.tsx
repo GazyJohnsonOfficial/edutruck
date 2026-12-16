@@ -8,7 +8,6 @@ import { ForgotPasswordPage } from '../features/auth/pages/forgot-password-page'
 import { AcceptInvitePage } from '../features/auth/pages/accept-invite-page';
 import { SchoolSelectPage } from '../features/auth/pages/school-select-page';
 import { RoleHomeRedirect } from '../features/home/role-home-redirect';
-import DirectorPortal from '../features/director/director-portal';
 import { DirectorGate } from '../features/director/director-gate';
 import { NotFoundPage } from '../app/pages/not-found-page';
 
@@ -45,11 +44,6 @@ export const router = createBrowserRouter([
           { path: '/app/admin/settings', element: <PlaceholderPage title="School settings" /> },
           { path: '/app/admin/audit', element: <PlaceholderPage title="Audit log" /> },
         ],
-      },
-      {
-        // Dev-only preview of the executive portal while auth/backend is pending.
-        path: '/director-preview',
-        element: import.meta.env.DEV ? <DirectorPortal /> : <NotFoundPage />,
       },
       { path: '/', element: <Navigate to="/login" replace /> },
       { path: '*', element: <NotFoundPage /> },
