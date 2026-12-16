@@ -33,6 +33,7 @@ import type {
   CurrencyCode,
   MonthlyCollection,
   StaffMemberOverview} from '../types/school';
+import { formatCompactMoney } from '../types/school';
 import { AnimatedMoney, AnimatedNumber } from './AnimatedNumber';
 
 /* ─── Card 1: Fees Billed vs Collected & Arrears ─── */
@@ -543,7 +544,7 @@ export const CollectionsTrendsCard: React.FC<CollectionsTrendsCardProps> = ({
                   {mode === 'collections'
                     ? hideNumbers
                       ? '••'
-                      : `GH₵${item.collected.toFixed(0)}k`
+                      : formatCompactMoney(item.collected * 1000, currency)
                     : `${item.academicAvg}%`}
                 </div>
                 <div
