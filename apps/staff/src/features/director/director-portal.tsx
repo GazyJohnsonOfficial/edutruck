@@ -926,7 +926,7 @@ export default function App() {
 
   const handleExportOverviewBrief = () => {
     const header = 'Class,Students,MeanScore(%),Attendance(%),ReportStatus,Arrears(GHS)\n';
-    const body = state.classes
+    const body = liveClasses
       .map(
         (c) =>
           `"${c.className}",${c.students},${c.meanScore},${c.attendanceRate},"${c.reportStatus}",${c.arrearsAmount}`
@@ -1242,6 +1242,22 @@ export default function App() {
   const changeRequests = ops.changeRequests ?? state.changeRequests;
   const reports = mergeReportSchedules(state.reports, ops.reportSchedules);
   const academicPrograms = ops.academicPrograms ?? state.academicPrograms;
+  const schoolSettings = ops.schoolSettings ?? state.schoolSettings;
+  const pettyCashBalance = ops.pettyCashBalance ?? state.pettyCashBalance;
+  const discountRefunds = ops.discountRefunds ?? state.discountRefunds;
+  const delegationLogs: DelegationLogEntry[] = [
+    ...(ops.delegations ?? []).map((d) => ({
+      id: `dlog-live-${d.id}`,
+      action: (d.itemTitle ? 'Item Delegated' : 'Delegation Created') as DelegationLogEntry['action'],
+      actor: 'You',
+      delegateName: d.delegateName,
+      dateRange: `${d.startDate} → ${d.endDate}`,
+      scopeOrItem: d.itemTitle ?? d.scope,
+      reason: d.reason,
+      loggedAt: d.createdAt,
+    })),
+    ...state.delegationLogs,
+  ];
   // Surface item-level delegations recorded in approval_delegations onto the
   // matching queue items (matched by the title captured at delegation time).
   const approvals = baseApprovals.map((a) => {
@@ -1358,7 +1374,7 @@ export default function App() {
           <OperationsSnapshotColumn
             staff={staff}
             academicPrograms={academicPrograms}
-            pettyCashBalance={state.pettyCashBalance}
+            pettyCashBalance={pettyCashBalance}
             currency={state.currency}
             hideNumbers={state.hideNumbers}
             onOpenOperations={() => setActiveNav('Operations')}
@@ -1492,8 +1508,8 @@ export default function App() {
         {state.showWelcome && activeNav === 'Executive' && (
           <WelcomeBanner
             directorName={state.directorProfile.fullName}
-            currentTerm={live.kpis?.currentTerm ?? state.schoolSettings.currentTerm}
-            academicYear={live.kpis?.academicYear ?? state.schoolSettings.academicYear}
+            currentTerm={live.kpis?.currentTerm ?? schoolSettings.currentTerm}
+            academicYear={live.kpis?.academicYear ?? schoolSettings.academicYear}
             schoolMeanScore={schoolMeanScore}
             missingMarksCount={missingMarksCount}
             pendingApprovalsCount={pendingApprovalsCount}
@@ -1623,7 +1639,7 @@ export default function App() {
           ) : activeNav === 'SchoolSettings' ? (
             <RolesAndSettingsReadOnlyView
               roles={SCHOOL_ROLES}
-              schoolSettings={state.schoolSettings}
+              schoolSettings={schoolSettings}
               changeRequests={changeRequests}
               hideNumbers={state.hideNumbers}
               focusSection="settings"
@@ -1711,8 +1727,8 @@ export default function App() {
               budgetLines={budgetLines}
               cashierSessions={cashierSessions}
               approvals={approvals}
-              discountRefunds={state.discountRefunds}
-              pettyCashBalance={state.pettyCashBalance}
+              discountRefunds={discountRefunds}
+              pettyCashBalance={pettyCashBalance}
               dailyCollections={live.dailyCollections ?? undefined}
               monthlyCollections={live.monthlyCollections ?? undefined}
               arrearsByClass={live.arrearsByClass ?? undefined}
@@ -1761,7 +1777,7 @@ export default function App() {
                 <ApprovalsQueueView
                   approvals={approvals}
                   delegations={delegations}
-                  delegationLogs={state.delegationLogs}
+                  delegationLogs={delegationLogs}
                   currency={state.currency}
                   hideNumbers={state.hideNumbers}
                   onApprove={handleApproveRequest}
@@ -1792,7 +1808,7 @@ export default function App() {
               {governanceTab === 'Roles' && (
                 <RolesAndSettingsReadOnlyView
                   roles={SCHOOL_ROLES}
-                  schoolSettings={state.schoolSettings}
+                  schoolSettings={schoolSettings}
                   changeRequests={changeRequests}
                   hideNumbers={state.hideNumbers}
                   focusSection="roles"

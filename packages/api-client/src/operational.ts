@@ -597,3 +597,144 @@ export async function releaseReportCards(classId: string): Promise<number> {
   if (error) throw toAppError(error);
   return (data as number) ?? 0;
 }
+
+// ---------------------------------------------------------------------------
+// School settings snapshot, petty cash, discount/refund ledger (0013)
+// ---------------------------------------------------------------------------
+
+export interface SchoolSettingsOverview {
+  school_name: string;
+  motto: string;
+  academic_year: string;
+  current_term: string;
+  term_dates: string;
+  next_break: string;
+  grading_scheme: { grade: string; range_txt: string; remark: string; sort_key: number }[];
+  fee_policy: {
+    grace_period_days: number;
+    late_penalty_pct: number;
+    sibling_discount_pct: number;
+    bursar_daily_cash_limit: number;
+  };
+  branding: { primary_color: string; accent_color: string; crest_label: string };
+}
+
+export interface PettyCashSummary {
+  balance_pesewas: number;
+  last_entry_at: string | null;
+}
+
+export interface DiscountRefundLedgerRow {
+  id: string;
+  entry_type: 'Discount' | 'Refund';
+  student_name: string;
+  reason: string;
+  amount_pesewas: number;
+  entry_date: string;
+  status: 'Approved' | 'Pending Sign-Off';
+}
+
+export async function schoolSettingsOverview(schoolId: string): Promise<SchoolSettingsOverview> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('school_settings_overview', {
+    p_school: schoolId,
+  });
+  if (error) throw toAppError(error);
+  return data as SchoolSettingsOverview;
+}
+
+export async function pettyCashSummary(schoolId: string): Promise<PettyCashSummary> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('petty_cash_summary', { p_school: schoolId });
+  if (error) throw toAppError(error);
+  return data as PettyCashSummary;
+}
+
+export async function recordPettyCash(direction: 'in' | 'out', amountPesewas: number, reason: string) {
+  const supabase = getSupabase();
+  const { error } = await supabase.rpc('record_petty_cash', {
+    p_direction: direction,
+    p_amount_pesewas: amountPesewas,
+    p_reason: reason,
+  });
+  if (error) throw toAppError(error);
+}
+
+export async function discountRefundLedger(schoolId: string): Promise<DiscountRefundLedgerRow[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('discount_refund_ledger', { p_school: schoolId });
+  if (error) throw toAppError(error);
+  return (data ?? []) as DiscountRefundLedgerRow[];
+}
+
+// ---------------------------------------------------------------------------
+// School store (0013)
+// ---------------------------------------------------------------------------
+
+export interface StoreProductRow {
+  id: string;
+  school_id: string;
+  sku: string;
+  name: string;
+  category: string;
+  price_pesewas: number;
+  stock_qty: number;
+  active: boolean;
+}
+
+export interface StoreOverview {
+  products_count: number;
+  low_stock_count: number;
+  today_sale_count: number;
+  today_sales_pesewas: number;
+  month_sales_pesewas: number;
+  last_sale_at: string | null;
+}
+
+export async function listStoreProducts(schoolId: string): Promise<StoreProductRow[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('store_products')
+    .select('*')
+    .eq('school_id', schoolId)
+    .eq('active', true)
+    .order('name');
+  if (error) throw toAppError(error);
+  return (data ?? []) as StoreProductRow[];
+}
+
+export async function storeOverview(schoolId: string): Promise<StoreOverview> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('store_overview', { p_school: schoolId });
+  if (error) throw toAppError(error);
+  return data as StoreOverview;
+}
+
+export async function storeSell(
+  items: { productId: string; qty: number }[],
+  sessionId?: string,
+): Promise<string> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('store_sell', {
+    p_items: items.map((i) => ({ product_id: i.productId, qty: i.qty })),
+    p_session: sessionId ?? null,
+  });
+  if (error) throw toAppError(error);
+  return data as string;
+}
+
+export async function receiveStock(
+  productId: string,
+  qty: number,
+  unitCostPesewas = 0,
+  note?: string,
+) {
+  const supabase = getSupabase();
+  const { error } = await supabase.rpc('receive_stock', {
+    p_product: productId,
+    p_qty: qty,
+    p_unit_cost_pesewas: unitCostPesewas,
+    p_note: note ?? null,
+  });
+  if (error) throw toAppError(error);
+}

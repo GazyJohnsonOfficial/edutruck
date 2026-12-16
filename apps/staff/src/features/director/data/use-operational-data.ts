@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   academicProgramOverview,
   budgetVsActual,
+  discountRefundLedger,
   listBudgetLines,
   listCashierSessions,
   listChangeRequests,
@@ -12,14 +13,18 @@ import {
   listNotices,
   listReconciliations,
   listReportSchedules,
+  pettyCashSummary,
+  schoolSettingsOverview,
   staffDirectory,
   staffOverview,
+  storeOverview,
   type BudgetLineRow,
   type BudgetVsActualRow,
   type CashierSessionRow,
   type DailyReconciliationRow,
   type ReportScheduleRow,
   type StaffDirectoryEntry,
+  type StoreOverview,
 } from '@edutrack/api-client';
 import { useActiveSchool } from '../../../lib/active-school';
 import type {
@@ -29,11 +34,13 @@ import type {
   BudgetLine,
   CashierSession,
   DelegationStatus,
+  DiscountRefundEntry,
   ExpenseEntry,
   ExportLogRecord,
   LeaveRequestItem,
   ReadyReport,
   SchoolNotice,
+  SchoolSettingsSnapshot,
   StaffMemberOverview,
 } from '../types/school';
 
@@ -100,6 +107,10 @@ export interface OperationalData {
   changeRequests: AdminChangeRequest[] | null;
   staff: StaffMemberOverview[] | null;
   academicPrograms: AcademicProgramOverview[] | null;
+  schoolSettings: SchoolSettingsSnapshot | null;
+  pettyCashBalance: number | null;
+  discountRefunds: DiscountRefundEntry[] | null;
+  storeOverview: StoreOverview | null;
   leaveRequests: LeaveRequestItem[] | null;
   cashierSessions: CashierSession[] | null;
   reportSchedules: ReportScheduleRow[] | null;
@@ -191,6 +202,30 @@ export function useOperationalData(): OperationalData {
   const programs = useQuery({
     queryKey: ['director', 'ops', 'programs', schoolId],
     queryFn: () => academicProgramOverview(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const settings = useQuery({
+    queryKey: ['director', 'ops', 'settings', schoolId],
+    queryFn: () => schoolSettingsOverview(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const petty = useQuery({
+    queryKey: ['director', 'ops', 'petty-cash', schoolId],
+    queryFn: () => pettyCashSummary(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const ledger = useQuery({
+    queryKey: ['director', 'ops', 'discount-ledger', schoolId],
+    queryFn: () => discountRefundLedger(schoolId!),
+    enabled,
+    ...stale,
+  });
+  const store = useQuery({
+    queryKey: ['director', 'ops', 'store-overview', schoolId],
+    queryFn: () => storeOverview(schoolId!),
     enabled,
     ...stale,
   });
@@ -345,6 +380,45 @@ export function useOperationalData(): OperationalData {
           flaggedGap: p.flagged_gap || '—',
         }))
       : null,
+    schoolSettings: settings.data
+      ? {
+          schoolName: settings.data.school_name,
+          motto: settings.data.motto,
+          academicYear: settings.data.academic_year,
+          currentTerm: settings.data.current_term,
+          termDates: settings.data.term_dates,
+          nextHoliday: settings.data.next_break,
+          gradingScheme: settings.data.grading_scheme.map((g) => ({
+            grade: g.grade,
+            range: g.range_txt,
+            remark: g.remark,
+          })),
+          feePolicy: {
+            gracePeriodDays: settings.data.fee_policy.grace_period_days,
+            latePenaltyPct: settings.data.fee_policy.late_penalty_pct,
+            siblingDiscountPct: settings.data.fee_policy.sibling_discount_pct,
+            bursarDailyCashLimit: settings.data.fee_policy.bursar_daily_cash_limit,
+          },
+          branding: {
+            primaryColor: settings.data.branding.primary_color,
+            accentColor: settings.data.branding.accent_color,
+            crestLabel: settings.data.branding.crest_label,
+          },
+        }
+      : null,
+    pettyCashBalance: petty.data ? cedis(petty.data.balance_pesewas) : null,
+    discountRefunds: ledger.data
+      ? ledger.data.map((r) => ({
+          id: `live-dr-${r.id}`,
+          type: r.entry_type,
+          studentOrFamily: r.student_name,
+          reason: r.reason,
+          amount: cedis(r.amount_pesewas),
+          date: fmtDate(r.entry_date),
+          status: r.status,
+        }))
+      : null,
+    storeOverview: store.data ?? null,
     leaveRequests: leave.data
       ? leave.data.map((l) => ({
           id: `live-leave-${l.id}`,
