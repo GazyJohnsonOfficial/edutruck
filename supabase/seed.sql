@@ -113,6 +113,9 @@ begin
   insert into public.academic_years (id, school_id, name, starts_on, ends_on, is_current)
   values (v_year, v_a, '2025/2026', '2025-09-08', '2026-07-31', true)
   on conflict do nothing;
+  -- on re-runs the insert is skipped (one-current-year rule); resolve the real id
+  select id into v_year from public.academic_years
+    where school_id = v_a and name = '2025/2026';
 
   insert into public.terms (id, school_id, academic_year_id, name, ordinal, starts_on, ends_on, next_term_begins_on)
   values
@@ -197,7 +200,7 @@ begin
       insert into public.student_guardians
         (school_id, student_id, guardian_id, relationship, is_primary, is_fee_payer,
          can_pickup, verification_status, verified_by, verified_at, verification_method)
-      values (v_a, sid, gid, 'parent', true, true, true,
+      values (v_a, sid, gid, 'guardian', true, true, true,
         case when i % 2 = 0 then 'verified' else 'pending' end,
         case when i % 2 = 0 then '22222222-2222-2222-2222-222222222222'::uuid else null end,
         case when i % 2 = 0 then now() else null end,

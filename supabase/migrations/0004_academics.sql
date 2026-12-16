@@ -63,7 +63,8 @@ create table public.assessment_types (
   code text not null,
   name text not null,
   created_at timestamptz not null default now(),
-  unique (school_id, code)
+  unique (school_id, code),
+  unique (school_id, id)
 );
 
 create table public.assessments (
@@ -144,6 +145,7 @@ create table public.marks (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (school_id, assessment_id, student_id),
+  unique (school_id, id),
   foreign key (school_id, sheet_id) references public.mark_sheets (school_id, id),
   foreign key (school_id, assessment_id) references public.assessments (school_id, id),
   foreign key (school_id, student_id) references public.students (school_id, id),

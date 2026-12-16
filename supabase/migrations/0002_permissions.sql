@@ -235,19 +235,21 @@ end $$;
 -- ---------------------------------------------------------------------------
 -- User administration RPCs
 -- ---------------------------------------------------------------------------
--- A caller may assign only roles whose permissions they already hold in the
--- school (or who hold users.manage does not bypass this — see blueprint).
+-- A caller may assign a role if they hold every permission it grants, or if
+-- they hold users.manage (user administration is delegated wholesale — without
+-- this, no role could ever invite a teacher, since admins don't hold marks.*).
 create or replace function app.role_grants_within_caller(p_school uuid, p_role_ids uuid[])
 returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
-  select not exists (
-    select 1
-    from role_permissions rp
-    join roles r on r.id = rp.role_id
-    where r.school_id = p_school
-      and r.id = any(p_role_ids)
-      and not app.has_permission(p_school, rp.permission_key)
-  );
+  select app.has_permission(p_school, 'users.manage')
+    or not exists (
+      select 1
+      from role_permissions rp
+      join roles r on r.id = rp.role_id
+      where r.school_id = p_school
+        and r.id = any(p_role_ids)
+        and not app.has_permission(p_school, rp.permission_key)
+    );
 $$;
 
 -- Invite an existing auth user into a school. The Edge Function

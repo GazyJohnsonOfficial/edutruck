@@ -20,3 +20,12 @@ Backend: Supabase (Postgres/Auth/Storage/Edge Functions). Worker: `workers/docum
   call supabase-js directly — go through `packages/api-client`.
 - Migration without a pgTAP test does not merge. Fictional data only in seed.
 - Service-role key never in `apps/` (CI enforced).
+
+## Local Postgres (no Docker/Supabase CLI)
+`scripts/db-local.mjs` runs migrations + RLS checks against plain PostgreSQL
+using `supabase/local-shim.sql` (dev-only emulation of auth/storage schemas).
+Env: PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE (defaults localhost:5432
+postgres/admin/edutrack).
+- `node scripts/db-local.mjs migrate|verify|reset`
+- This verifies schema/RLS/RPCs only — the apps still need real Supabase for
+  Auth/Realtime/Storage.
