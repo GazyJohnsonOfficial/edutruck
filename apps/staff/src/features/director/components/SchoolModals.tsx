@@ -975,6 +975,8 @@ interface ExecutiveKpiDrilldownModalProps {
   dailyCollections?: DailyCollectionTrend[] | undefined;
   /** Live attendance outliers — replaces bundled preview data when provided. */
   attendanceOutliersData?: AttendanceOutlier[] | undefined;
+  /** Configured school attendance target (%) from school settings. */
+  attendanceTargetPct?: number | undefined;
 }
 
 export const ExecutiveKpiDrilldownModal: React.FC<ExecutiveKpiDrilldownModalProps> = ({
@@ -995,6 +997,7 @@ export const ExecutiveKpiDrilldownModal: React.FC<ExecutiveKpiDrilldownModalProp
   onOpenAcademic,
   dailyCollections,
   attendanceOutliersData,
+  attendanceTargetPct,
 }) => {
   const [selectedDayIdx, setSelectedDayIdx] = useState<number>(3);
   const [outlierFilter, setOutlierFilter] = useState<'All' | 'Student Cohort' | 'Faculty Dept'>('All');
@@ -1011,6 +1014,7 @@ export const ExecutiveKpiDrilldownModal: React.FC<ExecutiveKpiDrilldownModalProp
 
   const dailyTrends = dailyCollections ?? [];
   const outlierList = attendanceOutliersData ?? [];
+  const benchmarkPct = attendanceTargetPct ?? outlierList[0]?.benchmarkRate ?? 95;
 
   const maxDaily = Math.max(
     ...dailyTrends.flatMap((d) => [d.collected, d.target]),
@@ -1263,7 +1267,7 @@ export const ExecutiveKpiDrilldownModal: React.FC<ExecutiveKpiDrilldownModalProp
                 <div className="p-3.5 rounded-2xl bg-[#F2F7F4] border border-[#3A8D6B]/15">
                   <div className="text-[11.5px] text-[#1E563F]">School Benchmark</div>
                   <div className="text-[18px] font-semibold text-[#3A8D6B] tabular-nums mt-1">
-                    95.0%
+                    <AnimatedNumber value={benchmarkPct} decimals={1} suffix="%" />
                   </div>
                 </div>
               </div>
@@ -1287,7 +1291,7 @@ export const ExecutiveKpiDrilldownModal: React.FC<ExecutiveKpiDrilldownModalProp
                   ))}
                 </div>
                 <span className="text-[12px] text-[#777777]">
-                  Cohorts &amp; departments below 95.0% target threshold
+                  Cohorts &amp; departments below {benchmarkPct}% target threshold
                 </span>
               </div>
 

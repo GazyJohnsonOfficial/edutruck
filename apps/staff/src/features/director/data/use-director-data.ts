@@ -269,18 +269,16 @@ export function mapDailyCollections(rows: DailyCollectionRow[]): DailyCollection
   });
 }
 
-const BENCHMARK_ATTENDANCE = 95;
-
 export function mapAttendanceOutliers(rows: AttendanceOutlierRow[]): AttendanceOutlier[] {
   return rows
-    .filter((r) => r.rate != null && r.rate < BENCHMARK_ATTENDANCE)
+    .filter((r) => r.rate != null && r.rate < (r.target_pct ?? 95))
     .map((r, i) => ({
       id: `live-outlier-${i}`,
       groupName: r.class_name,
       groupType: 'Student Cohort' as const,
       lead: '',
       attendanceRate: r.rate ?? 0,
-      benchmarkRate: BENCHMARK_ATTENDANCE,
+      benchmarkRate: r.target_pct ?? 95,
       flaggedCount: r.total - r.attended,
       severity: (r.rate ?? 100) < 90 ? ('High' as const) : ('Moderate' as const),
       primaryCause: '—',

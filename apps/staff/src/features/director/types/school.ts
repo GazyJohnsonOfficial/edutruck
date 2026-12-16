@@ -291,6 +291,7 @@ export interface SchoolSettingsSnapshot {
   currentTerm: string;
   termDates: string;
   nextHoliday: string;
+  attendanceTargetPct: number;
   gradingScheme: { grade: string; range: string; remark: string }[];
   feePolicy: {
     gracePeriodDays: number;

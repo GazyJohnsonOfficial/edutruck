@@ -609,6 +609,7 @@ export interface SchoolSettingsOverview {
   current_term: string;
   term_dates: string;
   next_break: string;
+  attendance_target_pct: number;
   grading_scheme: { grade: string; range_txt: string; remark: string; sort_key: number }[];
   fee_policy: {
     grace_period_days: number;

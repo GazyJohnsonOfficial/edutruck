@@ -399,6 +399,7 @@ export function useOperationalData(): OperationalData {
           currentTerm: settings.data.current_term,
           termDates: settings.data.term_dates,
           nextHoliday: settings.data.next_break,
+          attendanceTargetPct: settings.data.attendance_target_pct,
           gradingScheme: settings.data.grading_scheme.map((g) => ({
             grade: g.grade,
             range: g.range_txt,

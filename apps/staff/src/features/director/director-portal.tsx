@@ -132,6 +132,7 @@ const LIVE_EMPTY_SETTINGS: SchoolSettingsSnapshot = {
   currentTerm: '—',
   termDates: '—',
   nextHoliday: '—',
+  attendanceTargetPct: 95,
   gradingScheme: [],
   feePolicy: {
     gracePeriodDays: 0,
@@ -2167,6 +2168,7 @@ export default function App() {
         onOpenAcademic={() => setActiveNav('Academic')}
         dailyCollections={live.dailyCollections ?? []}
         attendanceOutliersData={live.attendanceOutliers ?? []}
+        attendanceTargetPct={schoolSettings.attendanceTargetPct}
       />
 
       <DelegateApprovalModal

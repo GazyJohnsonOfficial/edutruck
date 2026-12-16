@@ -157,6 +157,7 @@ export interface AttendanceOutlierRow {
   total: number;
   attended: number;
   rate: number | null;
+  target_pct: number | null;
 }
 
 export interface ArrearsByClassRow {
