@@ -1085,7 +1085,7 @@ export const OperationsSnapshotColumn: React.FC<OperationsSnapshotColumnProps> =
             <div className="w-8 h-8 rounded-full bg-[#F5F5F5] flex items-center justify-center text-[#2B2B2B]">
               <Briefcase className="w-4 h-4 stroke-[1.8]" />
             </div>
-            <h2 className="text-[15px] font-medium text-[#171717]">Faculty & Payroll Snapshot</h2>
+            <h2 className="text-[15px] font-medium text-[#171717]">Staff & Payroll Snapshot</h2>
           </div>
           <button
             type="button"
@@ -1098,7 +1098,7 @@ export const OperationsSnapshotColumn: React.FC<OperationsSnapshotColumnProps> =
 
         <div className="grid grid-cols-2 gap-2.5 text-[12.5px]">
           <div className="p-3 rounded-2xl bg-[#F8F8F8]">
-            <div className="text-[#777777] text-[11.5px]">Faculty Present</div>
+            <div className="text-[#777777] text-[11.5px]">Staff Present</div>
             <div className="text-[18px] font-semibold text-[#171717] tabular-nums mt-0.5">
               <AnimatedNumber value={presentStaff} suffix={` / ${staff.length}`} />
             </div>

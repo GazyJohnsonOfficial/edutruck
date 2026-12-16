@@ -357,7 +357,7 @@ export const DEFAULT_BENTO_LAYOUT: BentoWidgetConfig[] = [
   { id: 'collections-trends', label: 'Collections & Academic Trends', visible: true, span: 'half' },
   { id: 'pending-approvals', label: 'Pending Director Approvals', visible: true, span: 'half' },
   { id: 'recent-audit', label: 'Audit Trail & Unusual Alerts', visible: true, span: 'wide' },
-  { id: 'operations-snapshot', label: 'Faculty, Curriculum & Petty Cash', visible: true, span: 'narrow' },
+  { id: 'operations-snapshot', label: 'Staff, Curriculum & Petty Cash', visible: true, span: 'narrow' },
 ];
 
 export const LAYOUT_PRESETS: {
@@ -377,7 +377,7 @@ export const LAYOUT_PRESETS: {
       { id: 'pending-approvals', label: 'Pending Director Approvals', visible: true, span: 'half' },
       { id: 'school-pulse', label: 'School KPIs & Executive Brief', visible: true, span: 'half' },
       { id: 'recent-audit', label: 'Audit Trail & Unusual Alerts', visible: true, span: 'wide' },
-      { id: 'operations-snapshot', label: 'Faculty, Curriculum & Petty Cash', visible: true, span: 'narrow' },
+      { id: 'operations-snapshot', label: 'Staff, Curriculum & Petty Cash', visible: true, span: 'narrow' },
       { id: 'fees-overview', label: 'Fees Billed vs Collected & Arrears', visible: true, span: 'half' },
       { id: 'collections-trends', label: 'Collections & Academic Trends', visible: true, span: 'half' },
     ],
@@ -389,7 +389,7 @@ export const LAYOUT_PRESETS: {
       { id: 'fees-overview', label: 'Fees Billed vs Collected & Arrears', visible: true, span: 'half' },
       { id: 'school-pulse', label: 'School KPIs & Executive Brief', visible: true, span: 'half' },
       { id: 'collections-trends', label: 'Collections & Academic Trends', visible: true, span: 'wide' },
-      { id: 'operations-snapshot', label: 'Faculty, Curriculum & Petty Cash', visible: true, span: 'narrow' },
+      { id: 'operations-snapshot', label: 'Staff, Curriculum & Petty Cash', visible: true, span: 'narrow' },
       { id: 'pending-approvals', label: 'Pending Director Approvals', visible: false, span: 'half' },
       { id: 'recent-audit', label: 'Audit Trail & Unusual Alerts', visible: false, span: 'wide' },
     ],

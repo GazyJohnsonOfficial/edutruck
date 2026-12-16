@@ -1455,7 +1455,7 @@ export default function App() {
       : activeNav === 'Operations'
       ? {
           title: 'Faculty & Curriculum Operations',
-          subtitle: 'Faculty attendance, payroll, expiring contracts, syllabus pacing & exam moderation',
+          subtitle: 'Staff attendance, payroll, expiring contracts, syllabus pacing & exam moderation',
         }
       : activeNav === 'Governance'
       ? {
