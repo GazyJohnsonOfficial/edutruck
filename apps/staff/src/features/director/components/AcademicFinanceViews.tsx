@@ -90,8 +90,9 @@ export const AcademicOverviewView: React.FC<AcademicOverviewProps> = ({
   const schoolAvg =
     Math.round((classes.reduce((s, c) => s + c.meanScore, 0) / Math.max(1, classes.length)) * 10) /
     10;
-  const prevTermMean = trends[trends.length - 2]?.schoolMean ?? schoolAvg;
-  const meanDelta = Math.round((schoolAvg - prevTermMean) * 10) / 10;
+  const prevTermMean = trends.length >= 2 ? trends[trends.length - 2]!.schoolMean : null;
+  const meanDelta =
+    prevTermMean == null ? null : Math.round((schoolAvg - prevTermMean) * 10) / 10;
 
   return (
     <div className="space-y-4">
@@ -106,15 +107,21 @@ export const AcademicOverviewView: React.FC<AcademicOverviewProps> = ({
           </div>
           <div
             className={`mt-1 inline-flex items-center gap-1 text-[12px] font-semibold ${
-              meanDelta >= 0 ? 'text-[#3A8D6B]' : 'text-[#DC2626]'
+              (meanDelta ?? 0) >= 0 ? 'text-[#3A8D6B]' : 'text-[#DC2626]'
             }`}
           >
-            {meanDelta >= 0 ? (
-              <TrendingUp className="w-3.5 h-3.5" />
+            {meanDelta == null ? (
+              <span className="text-[#777777]">—</span>
             ) : (
-              <TrendingDown className="w-3.5 h-3.5" />
+              <>
+                {(meanDelta ?? 0) >= 0 ? (
+                  <TrendingUp className="w-3.5 h-3.5" />
+                ) : (
+                  <TrendingDown className="w-3.5 h-3.5" />
+                )}
+                {meanDelta >= 0 ? `+${meanDelta}` : meanDelta} pts vs prior term
+              </>
             )}
-            {meanDelta >= 0 ? `+${meanDelta}` : meanDelta} pts vs prior term
           </div>
         </div>
 
@@ -127,14 +134,30 @@ export const AcademicOverviewView: React.FC<AcademicOverviewProps> = ({
             <AnimatedNumber value={enrolment} />
           </div>
           <div className="mt-1 text-[12px] text-[#666666] tabular-nums">
-            Top cohort: <strong className="text-[#171717]">{classes[0]?.className.split('—')[0]?.trim()}</strong> ({classes[0]?.meanScore}%)
+            {classes.length > 0 ? (
+              <>
+                Top cohort:{' '}
+                <strong className="text-[#171717]">
+                  {classes[0]!.className.split('—')[0]!.trim()}
+                </strong>{' '}
+                ({classes[0]!.meanScore}%)
+              </>
+            ) : (
+              'No classes enrolled yet'
+            )}
           </div>
         </div>
 
         <div className="bg-white rounded-[22px] p-5 border border-black/[0.03]">
           <div className="text-[12.5px] text-[#777777]">Report Cards Published</div>
           <div className="mt-2 text-[30px] font-medium text-[#171717] tabular-nums">
-            <AnimatedNumber value={classes.filter((c) => c.reportStatus === 'Published').length} /> / {classes.length}
+            {classes.length === 0 ? (
+              '—'
+            ) : (
+              <>
+                <AnimatedNumber value={classes.filter((c) => c.reportStatus === 'Published').length} /> / {classes.length}
+              </>
+            )}
           </div>
           <div className="mt-1 text-[12px] text-[#666666]">classes released to parents</div>
         </div>
@@ -337,7 +360,9 @@ export const AcademicOverviewView: React.FC<AcademicOverviewProps> = ({
             </div>
             {filteredSubjects.length === 0 ? (
               <div className="py-6 text-center text-[12.5px] text-[#777777]">
-                No subjects match &ldquo;{searchQuery}&rdquo;.
+                {subjects.length === 0
+                  ? 'No subjects set up for this school yet.'
+                  : `No subjects match “${searchQuery}”.`}
               </div>
             ) : (
               <div className="space-y-3">

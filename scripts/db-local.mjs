@@ -81,16 +81,28 @@ async function migrate() {
       }
     }
 
-    const seed = readFileSync(SEED, 'utf8');
-    await db.query('begin');
-    try {
-      await db.query(seed);
-      await db.query('commit');
-      console.log('applied seed.sql');
-    } catch (err) {
-      await db.query('rollback');
-      console.error(`FAILED seed.sql: ${err.message}`);
-      throw err;
+    // Seed only once — it is baseline demo data for fresh databases, not part
+    // of migrations. Re-running it would resurrect wiped demo records.
+    const { rows: seedMarker } = await db.query(
+      `select 1 from public.schema_migrations where name = 'seed.sql'`
+    );
+    if (seedMarker.length) {
+      console.log('skip seed.sql (already applied)');
+    } else {
+      const seed = readFileSync(SEED, 'utf8');
+      await db.query('begin');
+      try {
+        await db.query(seed);
+        await db.query(
+          `insert into public.schema_migrations (name) values ('seed.sql')`
+        );
+        await db.query('commit');
+        console.log('applied seed.sql');
+      } catch (err) {
+        await db.query('rollback');
+        console.error(`FAILED seed.sql: ${err.message}`);
+        throw err;
+      }
     }
     console.log('migrate complete');
   } finally {
