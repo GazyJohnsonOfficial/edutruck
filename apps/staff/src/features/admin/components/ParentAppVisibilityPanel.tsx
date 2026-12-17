@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment -- verbatim reference port, see below */
 // @ts-nocheck - verbatim port of reference admin UI (was compiled without strict mode)
 import { useState } from 'react';
 import {

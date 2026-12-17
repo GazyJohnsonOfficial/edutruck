@@ -1058,3 +1058,19 @@ export function adminLogReportExport(schoolId: string, reportKey: string, format
     p_filters: {},
   });
 }
+
+export function adminSetClassArchived(schoolId: string, classId: string, archived: boolean) {
+  return rpc<{ success: boolean; archived: boolean }>('admin_set_class_archived', {
+    p_school: schoolId,
+    p_class_id: classId,
+    p_archived: archived,
+  });
+}
+
+export function adminSetFeeClearance(schoolId: string, studentId: string, cleared: boolean) {
+  return rpc<{ success: boolean; cleared: boolean }>('admin_set_fee_clearance', {
+    p_school: schoolId,
+    p_student: studentId,
+    p_cleared: cleared,
+  });
+}

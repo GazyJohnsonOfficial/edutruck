@@ -17,10 +17,7 @@ interface NavItem {
  */
 const NAV_ITEMS: NavItem[] = [
   { to: '/app', label: 'Home', end: true },
-  { to: '/app/admin/users', label: 'Users', permission: 'users.manage' },
-  { to: '/app/admin/roles', label: 'Roles', permission: 'roles.manage' },
-  { to: '/app/admin/settings', label: 'Settings', permission: 'school.settings.manage' },
-  { to: '/app/admin/audit', label: 'Audit log', permission: 'audit.view' },
+  { to: '/app/admin', label: 'Administration', permission: 'school.settings.manage' },
 ];
 
 export function AppSidebar({ school }: { school: ActiveMembership }) {

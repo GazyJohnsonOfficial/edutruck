@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment -- verbatim reference port, see below */
 // @ts-nocheck - verbatim port of reference admin UI (was compiled without strict mode)
 import { useMemo, useState } from 'react';
 import {
@@ -101,7 +102,8 @@ interface AcademicsViewProps {
   onSaveClassRegister: (
     registerId: string,
     counts: { present: number; late: number; absent: number },
-    note: string
+    note: string,
+    entries?: { studentId: string; status: 'present' | 'late' | 'absent' | 'excused'; reason?: string }[]
   ) => void;
   onToggleAbsenceFollowUp: (id: string) => void;
   onUpdateAttendanceRules: (
@@ -212,7 +214,7 @@ export function AcademicsView({
   const [newClassName, setNewClassName] = useState('');
   const [newClassLevel, setNewClassLevel] = useState('Grade 7');
   const [newClassStream, setNewClassStream] = useState('');
-  const [newClassTeacher, setNewClassTeacher] = useState('Ms. Clara Mensah');
+  const [newClassTeacher] = useState('Ms. Clara Mensah');
   const [newClassCap, setNewClassCap] = useState('35');
 
   // Subject, Assessment, Grading & Remark templates
@@ -226,7 +228,7 @@ export function AcademicsView({
   const [newAssessName, setNewAssessName] = useState('');
   const [newAssessMax, setNewAssessMax] = useState('25');
   const [newAssessWeight, setNewAssessWeight] = useState('25');
-  const [newAssessDue, setNewAssessDue] = useState('2026-12-10');
+  const [newAssessDue] = useState('2026-12-10');
 
   const [newBandGrade, setNewBandGrade] = useState('');
   const [newBandFrom, setNewBandFrom] = useState('0');
@@ -2494,10 +2496,29 @@ export function AcademicsView({
                   } else {
                     present = 30;
                   }
+                  const coverEntries =
+                    coverClassStudents.length > 0
+                      ? coverClassStudents.map((st) => {
+                          const state = coverMarks[st.id]?.state ?? 'Present';
+                          return {
+                            studentId: st.id,
+                            status:
+                              state === 'Late'
+                                ? ('late' as const)
+                                : state === 'Absent'
+                                ? ('absent' as const)
+                                : state === 'Excused'
+                                ? ('excused' as const)
+                                : ('present' as const),
+                            reason: coverMarks[st.id]?.reason || undefined,
+                          };
+                        })
+                      : undefined;
                   onSaveClassRegister(
                     coverRegister.id,
                     { present, late, absent },
-                    coverNote.trim() || 'Recorded via Headteacher cover mode'
+                    coverNote.trim() || 'Recorded via Headteacher cover mode',
+                    coverEntries
                   );
                   setCoverRegisterId(null);
                 }}

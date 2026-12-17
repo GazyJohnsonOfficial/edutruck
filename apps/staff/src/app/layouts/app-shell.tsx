@@ -38,15 +38,17 @@ export function AppShell() {
   );
   const { permissions } = usePermissions();
   const { pathname } = useLocation();
-  // The executive portal ships its own full-screen chrome — render it bare.
+  // The executive portal and the administrator portal ship their own
+  // full-screen chrome — render them bare.
   const isExecutiveHome = pathname === '/app' && permissions.has('dashboard.leadership');
+  const isAdminPortal = pathname.startsWith('/app/admin');
 
   if (loading || membershipsLoading) return <FullPageSpinner />;
   if (!session) return <Navigate to="/login" replace />;
   if (!schoolId) return <Navigate to="/school-select" replace />;
   if (!school) return <Navigate to="/school-select" replace />;
 
-  if (isExecutiveHome) return <Outlet />;
+  if (isExecutiveHome || isAdminPortal) return <Outlet />;
 
   return (
     <div className="flex min-h-screen">

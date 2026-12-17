@@ -52,6 +52,7 @@ import {
   adminLogReportExport,
   adminMergeSchoolSettings,
   adminMergeStudents,
+  adminRecordAttendance,
   adminReactivateUser,
   adminRejectAttendanceCorrection,
   adminRejectCorrection,
@@ -64,7 +65,9 @@ import {
   adminReturnMarkSheet,
   adminRollbackImport,
   adminSendMarksReminder,
+  adminSetClassArchived,
   adminSetCollectorActive,
+  adminSetFeeClearance,
   adminSetCurrentTerm,
   adminSetCurrentYear,
   adminSetMarkState,
@@ -711,6 +714,7 @@ export function AdminPortal() {
       if (updated.gender !== prev.gender) fields.gender = GENDER_TO_DB[updated.gender];
       if (updated.address !== prev.address) fields.address = updated.address;
       if (updated.previousSchool !== prev.previousSchool) fields.previousSchool = updated.previousSchool;
+      if ((updated.photoUrl ?? '') !== (prev.photoUrl ?? '')) fields.photoUrl = updated.photoUrl ?? null;
     }
     const jobs: Promise<unknown>[] = [];
     if (Object.keys(fields).length > 0) {
@@ -1476,8 +1480,20 @@ export function AdminPortal() {
               }}
               onArchiveClass={(classId) => {
                 const target = classById(classId);
-                audit('Academics', 'Archive Class', `Archive requested for ${target?.name ?? classId}`);
-                setToastMessage('Class archiving is not yet supported by the backend.');
+                if (!target || !schoolId) return;
+                const archiving = !target.archived;
+                void call(adminSetClassArchived(schoolId, classId, archiving)).then((ok) => {
+                  if (ok) {
+                    audit(
+                      'Academics',
+                      archiving ? 'Archived Class' : 'Restored Class',
+                      `${target.name} (${target.stream})`,
+                    );
+                    setToastMessage(
+                      archiving ? `Archived ${target.name}` : `Restored ${target.name}`,
+                    );
+                  }
+                });
               }}
               onAddSubject={(sub: SubjectAssignment) => {
                 if (!schoolId || !currentYearId) {
@@ -1739,14 +1755,38 @@ export function AdminPortal() {
                 audit('Academics', 'Verified Offline Register', `Confirmed register received for ${reg?.className ?? registerId}`);
                 setToastMessage(`Confirmed attendance register for ${reg?.className ?? 'class'}`);
               }}
-              onSaveClassRegister={(registerId, counts, note) => {
+              onSaveClassRegister={(registerId, counts, note, entries) => {
                 const reg = registers.find((r) => r.id === registerId);
-                audit(
-                  'Academics',
-                  'Recorded Class Register (Cover)',
-                  `${reg?.className ?? registerId}: ${counts.present}P/${counts.late}L/${counts.absent}A${note ? ` — ${note}` : ''}`,
-                );
-                setToastMessage(`Saved cover register for ${reg?.className ?? 'class'} (per-student marking remains with the class teacher)`);
+                const classId = registerId.startsWith('reg-') ? registerId.slice(4) : null;
+                if (!schoolId || !classId) {
+                  setToastMessage('Could not resolve the class for this register.');
+                  return;
+                }
+                const today = new Date().toISOString().slice(0, 10);
+                void (async () => {
+                  if (entries && entries.length > 0) {
+                    const ok = await call(
+                      adminRecordAttendance(
+                        schoolId,
+                        classId,
+                        today,
+                        entries.map((e) => ({
+                          student_id: e.studentId,
+                          status: e.status,
+                          ...(e.reason ? { reason: e.reason } : {}),
+                        })),
+                      ),
+                    );
+                    if (!ok) return;
+                  }
+                  audit(
+                    'Academics',
+                    'Recorded Class Register (Cover)',
+                    `${reg?.className ?? registerId}: ${counts.present}P/${counts.late}L/${counts.absent}A${note ? ` — ${note}` : ''}`,
+                  );
+                  await refresh();
+                  setToastMessage(`Saved cover register for ${reg?.className ?? 'class'}`);
+                })();
               }}
               onToggleAbsenceFollowUp={(id) => {
                 const item = absenceFollowUps.find((f) => f.id === id);
@@ -2177,12 +2217,22 @@ export function AdminPortal() {
               }}
               onToggleStudentFeeCleared={(studentId) => {
                 const st = students.find((s) => s.id === studentId);
-                audit(
-                  'Comms',
-                  'Fee Clearance Flag Viewed',
-                  `${st?.firstName ?? ''} ${st?.lastName ?? ''}: fee clearance is computed from the student balance`,
-                );
-                setToastMessage('Fee clearance is computed from billed vs paid amounts and cannot be toggled manually.');
+                if (!st || !schoolId) return;
+                const next = !st.feeCleared;
+                void call(adminSetFeeClearance(schoolId, studentId, next)).then((ok) => {
+                  if (ok) {
+                    audit(
+                      'Comms',
+                      'Updated Fee Clearance Flag',
+                      `${st.firstName} ${st.lastName}: ${st.feeCleared ? 'Cleared' : 'Hold'} -> ${next ? 'Cleared' : 'Hold'} (manual override)`,
+                    );
+                    setToastMessage(
+                      next
+                        ? `Marked ${st.firstName} ${st.lastName} as fee-cleared`
+                        : `Placed ${st.firstName} ${st.lastName} on fee hold`,
+                    );
+                  }
+                });
               }}
               onSubmitFeeRequest={(req: FeeChangeRequest) => {
                 if (!schoolId) return;

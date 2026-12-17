@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment -- verbatim reference port, see below */
 // @ts-nocheck - verbatim port of reference admin UI (was compiled without strict mode)
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -15,7 +16,6 @@ import {
   Send,
   Settings2,
   ShieldAlert,
-  ShieldCheck,
   SlidersHorizontal,
   Upload,
   X,

@@ -1,11 +1,13 @@
+import { Navigate } from 'react-router';
 import DirectorPortal from './director-portal';
 import { RoleHomeRedirect } from '../home/role-home-redirect';
 import { usePermissions } from '../permissions/use-permissions';
 
 /**
  * The executive portal is permission-gated: only members holding
- * dashboard.leadership see it. Everyone else falls through to their
- * role-based home. RLS remains the real enforcement.
+ * dashboard.leadership see it. Administrators (school.settings.manage)
+ * are sent to the full-screen admin portal; everyone else falls through
+ * to their role-based home. RLS remains the real enforcement.
  */
 export function DirectorGate() {
   const { permissions, loading, schoolId } = usePermissions();
@@ -20,6 +22,9 @@ export function DirectorGate() {
 
   if (permissions.has('dashboard.leadership')) {
     return <DirectorPortal />;
+  }
+  if (permissions.has('school.settings.manage')) {
+    return <Navigate to="/app/admin" replace />;
   }
   return <RoleHomeRedirect />;
 }

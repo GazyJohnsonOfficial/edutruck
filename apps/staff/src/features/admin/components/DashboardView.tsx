@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment -- verbatim reference port, see below */
 // @ts-nocheck - verbatim port of reference admin UI (was compiled without strict mode)
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -18,6 +19,7 @@ import {
 import {
   formatCurrency,
   type AttendanceCorrectionItem,
+  type AttendanceTrendPoint,
   type AttendanceRegisterRow,
   type CalendarEventItem,
   type FeeChangeRequest,
@@ -48,7 +50,7 @@ interface DashboardViewProps {
   notices: NoticeItem[];
   events: CalendarEventItem[];
   publishedClassesCount?: number;
-  trendData: Record<'1W' | '1M' | 'Term', import('../data/schoolData').AttendanceTrendPoint[]>;
+  trendData: Record<'1W' | '1M' | 'Term', AttendanceTrendPoint[]>;
   onNavigate: (tab: SchoolNavTab, subSection?: string) => void;
   onRemindTeacher: (submission: MarksSubmission) => void;
   onInlineApproveMarks: (id: string) => void;

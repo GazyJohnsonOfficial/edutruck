@@ -202,6 +202,7 @@ function mapClass(r: AdminFeedRow): SchoolClass & { levelId?: string | undefined
     classTeacher: str(r.classTeacher, 'Unassigned'),
     room: str(r.room),
     registerMarkedToday: Boolean(r.registerMarkedToday),
+    archived: Boolean(r.archived),
   };
 }
 
