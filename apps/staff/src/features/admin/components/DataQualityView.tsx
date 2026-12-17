@@ -12,6 +12,7 @@ import {
   UserCheck,
   UserX,
 } from 'lucide-react';
+import { todayIso as todayIsoDate } from '../data/schoolData';
 import type {
   GuardianRecord,
   SchoolClass,
@@ -56,7 +57,7 @@ export function DataQualityView({
   const [dismissedPairs, setDismissedPairs] = useState<string[]>([]);
   const [requestedDocs, setRequestedDocs] = useState<string[]>([]);
 
-  const todayIso = '2026-12-16';
+  const todayIso = todayIsoDate();
 
   const missingGuardianStudents = useMemo(
     () =>
@@ -107,7 +108,8 @@ export function DataQualityView({
     const list: { student: StudentRecord; doc: StudentRecord['documents'][number] }[] = [];
     for (const s of students) {
       for (const doc of s.documents) {
-        if (doc.expiryDate && doc.expiryDate < todayIso) {
+        const expTime = doc.expiryDate ? new Date(doc.expiryDate).getTime() : NaN;
+        if (doc.expiryDate && !Number.isNaN(expTime) && expTime < new Date(todayIso).getTime()) {
           list.push({ student: s, doc });
         }
       }

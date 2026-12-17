@@ -327,15 +327,15 @@ export function ParentAppVisibilityPanel({
             {/* App Top Bar */}
             <div className="px-4 py-3 bg-[#0D0C22] text-white flex items-center justify-between">
               <div>
-                <p className="text-[10.5px] text-white/70">Scholaris Parent Portal</p>
+                <p className="text-[10.5px] text-white/70">EduTrack Parent Portal</p>
                 <p className="text-[13.5px] font-semibold">
                   {previewStudent
                     ? `${previewStudent.firstName} ${previewStudent.lastName}`
-                    : 'Amara Kofi'}
+                    : 'Student Name'}
                 </p>
               </div>
               <span className="px-2 py-0.5 rounded-full bg-white/15 text-[10.5px] font-medium">
-                {previewStudent?.className ?? 'Grade 7A'}
+                {previewStudent?.className ?? '—'}
               </span>
             </div>
 

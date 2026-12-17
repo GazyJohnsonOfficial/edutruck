@@ -40,6 +40,8 @@ import {
   type StudentRecord,
   type StudentStatus,
   type UserAccount,
+  todayLabel,
+  isoInDays,
 } from '../data/schoolData';
 import { ParentAppVisibilityPanel } from './ParentAppVisibilityPanel';
 
@@ -150,7 +152,7 @@ export function CommsReportsView({
 
   // Events form
   const [evTitle, setEvTitle] = useState('');
-  const [evDate, setEvDate] = useState('2027-01-20');
+  const [evDate, setEvDate] = useState(() => isoInDays(7));
   const [evCat, setEvCat] = useState<CalendarEventItem['category']>('Academic');
 
   // Fee policy request
@@ -160,7 +162,7 @@ export function CommsReportsView({
   const templates = [
     {
       name: 'Report Card Published',
-      text: 'Hello {{guardian_name}}, {{student_name}} Term 1 report card is now available in Scholaris.',
+      text: 'Hello {{guardian_name}}, {{student_name}} Term 1 report card is now available in the parent app.',
     },
     {
       name: 'Fee Balance Reminder',
@@ -214,6 +216,15 @@ export function CommsReportsView({
       }),
     [students, reportClassFilter, reportStatusFilter]
   );
+
+  const previewStudent = students[0] ?? null;
+  const previewStudentName = previewStudent
+    ? `${previewStudent.firstName} ${previewStudent.lastName}`
+    : 'Student Name';
+  const previewGuardianName = previewStudent?.guardians[0]?.name ?? 'Guardian Name';
+  const previewBalance = previewStudent
+    ? formatCurrency(Math.max(0, previewStudent.feeBilled - previewStudent.feePaid))
+    : 'GH₵0';
 
   const buildReportData = (repName: string): BuiltReport => {
     switch (repName) {
@@ -458,7 +469,7 @@ export function CommsReportsView({
     const executeDownload = () => {
       const esc = (cell: string) => `"${cell.replace(/"/g, '""')}"`;
       const stampRows = [
-        `"School: ${settings.schoolName}","Export: ${repName}","Date: Dec 16, 2026","Watermark: Confidential Administrator Export"`,
+        `"School: ${settings.schoolName}","Export: ${repName}","Date: ${todayLabel()}","Watermark: Confidential Administrator Export"`,
         built.headers.map(esc).join(','),
         ...built.rows.map((row) => row.map(esc).join(',')),
       ].join('\n');
@@ -691,9 +702,9 @@ export function CommsReportsView({
               </p>
               <p className="text-[12.5px] text-[#374151] leading-relaxed">
                 {body
-                  .replace('{{guardian_name}}', 'Daniel Kofi')
-                  .replace('{{student_name}}', 'Amara Kofi')
-                  .replace('{{balance}}', '$0')}
+                  .replace('{{guardian_name}}', previewGuardianName)
+                  .replace('{{student_name}}', previewStudentName)
+                  .replace('{{balance}}', previewBalance)}
               </p>
               {attachmentName && (
                 <div className="pt-2">
@@ -1234,7 +1245,7 @@ export function CommsReportsView({
                           id: `fcr-${Date.now()}`,
                           title: feeReqTitle.trim(),
                           requestedBy: 'Headteacher',
-                          date: 'Dec 16, 2026',
+                          date: todayLabel(),
                           status: 'Sent to Accountant',
                           note: feeReqNote.trim() || 'Submitted via Admin console.',
                         });

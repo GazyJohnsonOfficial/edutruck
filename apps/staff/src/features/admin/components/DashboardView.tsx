@@ -50,6 +50,7 @@ interface DashboardViewProps {
   notices: NoticeItem[];
   events: CalendarEventItem[];
   publishedClassesCount?: number;
+  currentUserName?: string | undefined;
   trendData: Record<'1W' | '1M' | 'Term', AttendanceTrendPoint[]>;
   onNavigate: (tab: SchoolNavTab, subSection?: string) => void;
   onRemindTeacher: (submission: MarksSubmission) => void;
@@ -116,6 +117,7 @@ export function DashboardView({
   notices,
   events,
   publishedClassesCount = 1,
+  currentUserName,
   trendData,
   onNavigate,
   onRemindTeacher,
@@ -223,7 +225,7 @@ export function DashboardView({
     const rows: InboxTaskRow[] = [];
 
     pendingMarksList.forEach((m) => {
-      const selfEntered = m.enteredBy === 'Dr. Evelyn Mensah';
+      const selfEntered = m.enteredBy === (currentUserName ?? '');
       rows.push({
         id: `task-mark-${m.id}`,
         title: `${m.className} · ${m.subject} Marks`,

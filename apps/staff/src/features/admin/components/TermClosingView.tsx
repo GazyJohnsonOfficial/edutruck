@@ -102,7 +102,7 @@ export function TermClosingView({
   );
   const [confirmLockCheck, setConfirmLockCheck] = useState(false);
   const [unlockReason, setUnlockReason] = useState('');
-  const [unlockUntil, setUnlockUntil] = useState('2026-12-21T17:00');
+  const [unlockUntil, setUnlockUntil] = useState('');
 
   const activeTerm = terms.find((t) => t.id === selectedTermId) ?? terms[0];
 

@@ -19,6 +19,7 @@ interface SchoolNavbarProps {
   onOpenDrawer: () => void;
   profileOpen: boolean;
   unreadCount: number;
+  userName?: string | undefined;
 }
 
 const NAV_ITEMS: { id: SchoolNavTab; label: string }[] = [
@@ -40,6 +41,7 @@ export function SchoolNavbar({
   onOpenDrawer,
   profileOpen,
   unreadCount,
+  userName,
 }: SchoolNavbarProps) {
   return (
     <header className="sticky top-0 z-30 w-full bg-white/95 backdrop-blur-md border-b border-[#E4E7EC]">
@@ -64,7 +66,7 @@ export function SchoolNavbar({
               <GraduationCap className="w-4 h-4 text-[#A78BFA]" strokeWidth={2.1} />
             </span>
             <span className="text-[17px] font-bold tracking-tight text-[#0F172A]">
-              Scholaris
+              EduTrack
             </span>
           </button>
         </div>
@@ -155,10 +157,16 @@ export function SchoolNavbar({
             }`}
           >
             <span className="w-7 h-7 rounded-md bg-[#5B3DF5] text-white text-[11px] font-semibold flex items-center justify-center shrink-0">
-              EM
+              {(userName ?? 'A')
+                .split(' ')
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((w) => w[0])
+                .join('')
+                .toUpperCase() || 'A'}
             </span>
             <span className="hidden md:inline text-[13px] font-medium whitespace-nowrap">
-              Dr. Mensah
+              {userName ?? 'Administrator'}
             </span>
             <ChevronDown
               className={`w-3.5 h-3.5 transition-transform duration-150 ${

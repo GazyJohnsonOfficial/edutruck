@@ -14,6 +14,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { todayLabel } from '../data/schoolData';
 import type { SchoolClass, StudentRecord } from '../data/schoolData';
 
 interface StudentImportWizardProps {
@@ -262,12 +263,12 @@ export function StudentImportWizard({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'Scholaris_Student_Import_Template.csv';
+    a.download = 'EduTrack_Student_Import_Template.csv';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    onToast('Downloaded Scholaris_Student_Import_Template.csv');
+    onToast('Downloaded EduTrack_Student_Import_Template.csv');
   };
 
   const requiredMappingsComplete = TARGET_FIELDS.filter((f) => f.required).every(
@@ -407,7 +408,7 @@ export function StudentImportWizard({
         className: cls?.name ?? 'Unassigned',
         stream: cls?.stream ?? '-',
         status: 'Active',
-        admissionDate: '2026-12-16',
+        admissionDate: todayLabel(),
         address: 'Imported via Excel Wizard',
         previousSchool: r.previousSchool.trim() || 'Direct Entry',
         newIntake: true,
@@ -437,7 +438,7 @@ export function StudentImportWizard({
         history: [
           {
             id: `h-imp-${Date.now()}-${idx}`,
-            date: 'Dec 16, 2026',
+            date: todayLabel(),
             actor: 'Headteacher',
             action: 'Excel Import',
             detail: `Imported from ${fileName} (Row #${r.rowNum})`,
@@ -563,7 +564,7 @@ export function StudentImportWizard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-[14.5px] font-semibold text-[#111827]">
-                Map Spreadsheet Columns to Scholaris Fields
+                Map Spreadsheet Columns to EduTrack Fields
               </h3>
               <p className="text-[12px] text-[#6B7280]">
                 Detected {sourceHeaders.length} columns and {rawRows.length} student rows. Fields marked * are required.

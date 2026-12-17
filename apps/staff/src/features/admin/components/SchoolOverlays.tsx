@@ -214,6 +214,8 @@ export function SchoolNotificationsPopover({
 export function UserProfileDropdown({
   open,
   schoolName,
+  userName,
+  userEmail,
   activeRole,
   activeSessions,
   onEndSession,
@@ -224,6 +226,8 @@ export function UserProfileDropdown({
 }: {
   open: boolean;
   schoolName: string;
+  userName?: string | undefined;
+  userEmail?: string | undefined;
   activeRole: ActiveConsoleRole;
   activeSessions: ActiveUserSession[];
   onEndSession: (sessionId: string) => void;
@@ -247,18 +251,24 @@ export function UserProfileDropdown({
         {/* Account Details & Role Badge */}
         <div className="flex items-start gap-3 pb-3 border-b border-[#F1F3F6]">
           <span className="w-10 h-10 rounded-lg bg-[#5B3DF5] text-white text-[13px] font-semibold flex items-center justify-center shrink-0">
-            EM
+            {(userName ?? 'A')
+              .split(' ')
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((w) => w[0])
+              .join('')
+              .toUpperCase() || 'A'}
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <p className="text-[14px] font-semibold text-[#0F172A] truncate">
-                Dr. Evelyn Mensah
+                {userName ?? 'Administrator'}
               </p>
               <span className="text-[11.5px] font-semibold text-[#5B3DF5] whitespace-nowrap">
                 · {activeRole}
               </span>
             </div>
-            <p className="text-[12px] text-[#6B7280] truncate">headteacher@scholaris.edu</p>
+            <p className="text-[12px] text-[#6B7280] truncate">{userEmail ?? ''}</p>
             <p className="text-[11px] text-[#4B5563] mt-1 truncate">
               {schoolName} · {activeRole === 'Administrator' ? 'Whole School' : 'Grade 8B Computing'}
             </p>
@@ -608,6 +618,7 @@ export function MobileNavDrawer({
   open,
   activeTab,
   schoolName,
+  userName,
   activeRole,
   onSwitchRole,
   onClose,
@@ -617,6 +628,7 @@ export function MobileNavDrawer({
   open: boolean;
   activeTab: SchoolNavTab;
   schoolName: string;
+  userName?: string | undefined;
   activeRole: ActiveConsoleRole;
   onSwitchRole: (role: ActiveConsoleRole) => void;
   onClose: () => void;
@@ -640,7 +652,7 @@ export function MobileNavDrawer({
                 <GraduationCap className="w-4 h-4" />
               </span>
               <div className="min-w-0">
-                <p className="text-[15px] font-semibold text-[#111827] truncate">Scholaris</p>
+                <p className="text-[15px] font-semibold text-[#111827] truncate">EduTrack</p>
                 <p className="text-[11px] text-[#6B7280] truncate">{schoolName}</p>
               </div>
             </div>
@@ -706,11 +718,17 @@ export function MobileNavDrawer({
         <div className="pt-4 mt-4 border-t border-[#F3F4F6] space-y-2.5">
           <div className="px-3 py-2.5 rounded-[14px] bg-[#F4F5F8] flex items-center gap-2.5">
             <span className="w-8 h-8 rounded-full bg-[#5B3DF5] text-white text-[11px] font-semibold flex items-center justify-center shrink-0">
-              HT
+              {(userName ?? 'A')
+                .split(' ')
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((w) => w[0])
+                .join('')
+                .toUpperCase() || 'A'}
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-[12.5px] font-semibold text-[#111827] truncate">
-                Dr. Evelyn Mensah
+                {userName ?? 'Administrator'}
               </p>
               <p className="text-[11px] text-[#64748B] font-medium truncate">
                 {activeRole}

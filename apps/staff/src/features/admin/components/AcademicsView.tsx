@@ -24,6 +24,8 @@ import {
 } from 'lucide-react';
 import {
   computeCompetitionPositions,
+  isoInDays,
+  todayIso,
   truncateTwoDecimals,
   type AbsenceFollowUpItem,
   type AcademicTerm,
@@ -68,6 +70,8 @@ interface AcademicsViewProps {
   publishedClasses: string[];
   openImportsCount?: number;
   settings: SchoolSettingsState;
+  schoolName?: string | undefined;
+  currentUserName?: string | undefined;
   activeRole: ActiveConsoleRole;
   onCreateAcademicYear: (year: AcademicYearItem) => void;
   onSetCurrentYear: (id: string) => void;
@@ -148,6 +152,8 @@ export function AcademicsView({
   feeRequests,
   termClosing,
   students,
+  schoolName,
+  currentUserName,
   publishedClasses,
   openImportsCount,
   settings,
@@ -201,20 +207,36 @@ export function AcademicsView({
   const [subTab, setSubTab] = useState<AcademicsSubTab>(resolveTab(initialSubTab));
   const [submissionsDrawerOpen, setSubmissionsDrawerOpen] = useState(false);
 
-  // Academic year & term state
-  const [newYearLabel, setNewYearLabel] = useState('2027/2028');
-  const [newYearStart, setNewYearStart] = useState('2027-09-06');
-  const [newYearEnd, setNewYearEnd] = useState('2028-07-14');
-  const [newTermYear, setNewTermYear] = useState('2026/2027');
+  // Academic year & term state — defaults derived from today's date
+  const [newYearLabel, setNewYearLabel] = useState(() => {
+    const y = new Date().getFullYear();
+    const startYear = new Date().getMonth() >= 8 ? y : y + 1;
+    return `${startYear}/${startYear + 1}`;
+  });
+  const [newYearStart, setNewYearStart] = useState(() => {
+    const y = new Date().getFullYear();
+    const startYear = new Date().getMonth() >= 8 ? y : y + 1;
+    return `${startYear}-09-07`;
+  });
+  const [newYearEnd, setNewYearEnd] = useState(() => {
+    const y = new Date().getFullYear();
+    const startYear = new Date().getMonth() >= 8 ? y : y + 1;
+    return `${startYear + 1}-07-14`;
+  });
+  const [newTermYear, setNewTermYear] = useState(() => {
+    const now = new Date();
+    const startYear = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
+    return `${startYear}/${startYear + 1}`;
+  });
   const [newTermName, setNewTermName] = useState('Term 3 (Trinity)');
-  const [newTermStart, setNewTermStart] = useState('2027-04-19');
-  const [newTermEnd, setNewTermEnd] = useState('2027-07-16');
+  const [newTermStart, setNewTermStart] = useState(todayIso);
+  const [newTermEnd, setNewTermEnd] = useState(() => isoInDays(90));
 
   // New class state
   const [newClassName, setNewClassName] = useState('');
   const [newClassLevel, setNewClassLevel] = useState('Grade 7');
   const [newClassStream, setNewClassStream] = useState('');
-  const [newClassTeacher] = useState('Ms. Clara Mensah');
+  const [newClassTeacher, setNewClassTeacher] = useState('');
   const [newClassCap, setNewClassCap] = useState('35');
 
   // Subject, Assessment, Grading & Remark templates
@@ -222,13 +244,13 @@ export function AcademicsView({
   const [newSubName, setNewSubName] = useState('');
   const [newSubType, setNewSubType] = useState<'Core' | 'Elective'>('Core');
   const [newSubClass, setNewSubClass] = useState(classes[0]?.name ?? 'Grade 7A');
-  const [newSubTeacher, setNewSubTeacher] = useState('Ms. Clara Mensah');
+  const [newSubTeacher, setNewSubTeacher] = useState('');
   const [newSubWeight, setNewSubWeight] = useState('100');
 
   const [newAssessName, setNewAssessName] = useState('');
   const [newAssessMax, setNewAssessMax] = useState('25');
   const [newAssessWeight, setNewAssessWeight] = useState('25');
-  const [newAssessDue] = useState('2026-12-10');
+  const [newAssessDue] = useState('');
 
   const [newBandGrade, setNewBandGrade] = useState('');
   const [newBandFrom, setNewBandFrom] = useState('0');
@@ -272,9 +294,15 @@ export function AcademicsView({
 
   // Report card preview
   const [previewStudentId, setPreviewStudentId] = useState(students[0]?.id ?? '');
-  const [nextTermDate, setNextTermDate] = useState('2027-01-11');
+  const [nextTermDate, setNextTermDate] = useState(() => {
+    const current = terms.find((t) => t.isCurrent) ?? terms[terms.length - 1];
+    const end = current?.endDate ? new Date(current.endDate) : null;
+    if (!end || Number.isNaN(end.getTime())) return '';
+    end.setDate(end.getDate() + 1);
+    return end.toISOString().slice(0, 10);
+  });
   const [headRemark, setHeadRemark] = useState(
-    'Commendable diligence and strong analytical progress this term.'
+    () => remarkTemplates.find((t) => t.headteacherTemplate)?.headteacherTemplate ?? ''
   );
 
   const selectedSubmission =
@@ -661,13 +689,14 @@ export function AcademicsView({
                   capacity: Number(newClassCap) || 35,
                   enrolled: 0,
                   classTeacher: newClassTeacher,
-                  room: 'Block C-101',
+                  room: '',
                   registerMarkedToday: false,
                 });
                 setNewClassName('');
                 setNewClassStream('');
+                setNewClassTeacher('');
               }}
-              className="p-4 rounded-[16px] bg-[#F4F5F8] grid grid-cols-1 sm:grid-cols-5 gap-2.5 items-end"
+              className="p-4 rounded-[16px] bg-[#F4F5F8] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end"
             >
               <div>
                 <label className="block text-[11px] text-[#4B5563] mb-1">Class Name</label>
@@ -706,6 +735,21 @@ export function AcademicsView({
                   onChange={(e) => setNewClassCap(e.target.value)}
                   className="w-full px-3 py-1.5 rounded-[10px] bg-white text-[12.5px] tabular-nums"
                 />
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#4B5563] mb-1">Class Teacher</label>
+                <select
+                  value={newClassTeacher}
+                  onChange={(e) => setNewClassTeacher(e.target.value)}
+                  className="w-full px-3 py-1.5 rounded-[10px] bg-white text-[12.5px]"
+                >
+                  <option value="">Unassigned</option>
+                  {staff.map((stf) => (
+                    <option key={stf.id} value={stf.name}>
+                      {stf.name}
+                    </option>
+                  ))}
+                </select>
               </div>
               <button
                 type="submit"
@@ -1249,7 +1293,7 @@ export function AcademicsView({
                           {sub.missingCount} missing marks
                         </span>
                       )}
-                      {sub.enteredBy === 'Dr. Evelyn Mensah' && (
+                      {sub.enteredBy === (currentUserName ?? '') && (
                         <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] text-[10.5px] font-medium">
                           Entered by you (Needs other approver)
                         </span>
@@ -1362,7 +1406,7 @@ export function AcademicsView({
                 {marksSubmissions.map((sub) => {
                   const canBatch =
                     (sub.status === 'Submitted' || sub.status === 'Reviewed') &&
-                    sub.enteredBy !== 'Dr. Evelyn Mensah' &&
+                    sub.enteredBy !== (currentUserName ?? '') &&
                     (sub.missingCount ?? 0) === 0;
                   return (
                     <div
@@ -1428,7 +1472,7 @@ export function AcademicsView({
             {marksSubmissions.map((sub) => {
               const canBatch =
                 (sub.status === 'Submitted' || sub.status === 'Reviewed') &&
-                sub.enteredBy !== 'Dr. Evelyn Mensah' &&
+                sub.enteredBy !== (currentUserName ?? '') &&
                 (sub.missingCount ?? 0) === 0;
               return (
                 <div
@@ -1475,7 +1519,7 @@ export function AcademicsView({
 
           <section className="lg:col-span-8 bg-white rounded-[22px] p-5 sm:p-6 border border-[#E8EAF0]/90">
             {(() => {
-              const isSelfEntered = selectedSubmission.enteredBy === 'Dr. Evelyn Mensah';
+              const isSelfEntered = selectedSubmission.enteredBy === (currentUserName ?? '');
               const hasMissing = (selectedSubmission.missingCount ?? 0) > 0;
               const isTeacherView = activeRole === 'Subject Teacher';
               const canReview = selectedSubmission.status === 'Submitted' && !isTeacherView;
@@ -2006,6 +2050,7 @@ export function AcademicsView({
           gradingBands={gradingBands}
           marksSubmissions={marksSubmissions}
           students={students}
+          schoolName={schoolName}
           onToast={onToast}
         />
       )}

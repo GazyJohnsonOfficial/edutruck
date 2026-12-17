@@ -23,6 +23,7 @@ import type {
   SubjectAssignment,
   UserAccount,
 } from '../data/schoolData';
+import { todayLabel } from '../data/schoolData';
 
 interface PeopleAccessViewProps {
   initialSubTab?: string | undefined;
@@ -35,6 +36,7 @@ interface PeopleAccessViewProps {
   subjects: SubjectAssignment[];
   guardians: GuardianRecord[];
   auditLogs: AuditLogEntry[];
+  currentUserName?: string | undefined;
   onInviteUser: (user: UserAccount) => void;
   onToggleUserStatus: (id: string) => void;
   onAssignUserRole: (userId: string, roleName: string, scope: string, coverDates?: string) => void;
@@ -62,6 +64,7 @@ export function PeopleAccessView({
   subjects,
   guardians,
   auditLogs,
+  currentUserName,
   onInviteUser,
   onToggleUserStatus,
   onAssignUserRole,
@@ -83,7 +86,7 @@ export function PeopleAccessView({
   const [invName, setInvName] = useState('');
   const [invEmail, setInvEmail] = useState('');
   const [invRole, setInvRole] = useState('Teacher');
-  const [invScope, setInvScope] = useState('Grade 7A · Mathematics');
+  const [invScope, setInvScope] = useState('');
   const [invCoverDates, setInvCoverDates] = useState('');
 
   // Inline user role reassignment
@@ -120,7 +123,7 @@ export function PeopleAccessView({
     {
       id: 'rev-1',
       date: 'Sep 14, 2026 · 11:20 AM',
-      reviewer: 'Dr. Evelyn Mensah',
+      reviewer: currentUserName ?? 'Administrator',
       summary: 'Term 1 Opening Access Review — Admin count (1), MFA enforced, 2 cover scopes verified.',
     },
   ]);
@@ -423,7 +426,7 @@ export function PeopleAccessView({
                   type="email"
                   value={invEmail}
                   onChange={(e) => setInvEmail(e.target.value)}
-                  placeholder="name@scholaris.edu"
+                  placeholder="name@school.edu"
                   className="w-full px-3 py-2 rounded-[10px] bg-[#F4F5F8] text-[13px]"
                 />
               </div>
@@ -877,8 +880,8 @@ export function PeopleAccessView({
               setAccessReviewHistory((prev) => [
                 {
                   id: `rev-${Date.now()}`,
-                  date: 'Dec 16, 2026 · Just now',
-                  reviewer: 'Dr. Evelyn Mensah',
+                  date: `${todayLabel()} · Just now`,
+                  reviewer: currentUserName ?? 'Administrator',
                   summary,
                 },
                 ...prev,

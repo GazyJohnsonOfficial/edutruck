@@ -549,6 +549,59 @@ async function fnReturnType(name) {
   return info;
 }
 
+// Split a function signature's argument list on top-level commas.
+function splitTopLevelArgs(s) {
+  const parts = [];
+  let depth = 0;
+  let cur = '';
+  for (const ch of s) {
+    if (ch === '(') depth++;
+    if (ch === ')') depth--;
+    if (ch === ',' && depth === 0) {
+      parts.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.trim()) parts.push(cur);
+  return parts;
+}
+
+const fnSigCache = new Map();
+// Map of arg name -> declared type for the overload matching `nargs` args.
+async function fnArgTypes(name, nargs) {
+  const key = `${name}:${nargs}`;
+  if (fnSigCache.has(key)) return fnSigCache.get(key);
+  const { rows } = await restPool.query(
+    `select pg_get_function_arguments(p.oid) as args
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.proname = $1
+      order by p.oid`,
+    [name],
+  );
+  let map = {};
+  for (const r of rows) {
+    const parts = splitTopLevelArgs(r.args ?? '');
+    if (parts.length !== nargs) continue;
+    const m = {};
+    for (const part of parts) {
+      const mm = part.trim().match(/^(\w+)\s+(.+?)(?:\s+default\s+.*)?$/i);
+      if (mm) m[mm[1].toLowerCase()] = mm[2].trim().toLowerCase();
+    }
+    map = m;
+    break;
+  }
+  fnSigCache.set(key, map);
+  return map;
+}
+
+function pgArrayLiteral(arr) {
+  return `{${arr
+    .map((item) => `"${String(item).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`)
+    .join(',')}}`;
+}
+
 const pkCache = new Map();
 async function pkColumns(client, table) {
   if (pkCache.has(table)) return pkCache.get(table);
@@ -673,11 +726,15 @@ async function handleRest(req, res, url, claims) {
       const args = Object.entries(body ?? {});
       for (const [k] of args) if (!IDENT.test(k)) throw new Error(`invalid arg name: ${k}`);
       const argSql = args.map(([k], i) => `${k} => $${i + 1}`).join(', ');
-      const argVals = args.map(([, v]) => {
+      const typeMap = await fnArgTypes(fn, args.length);
+      const argVals = args.map(([k, v]) => {
+        const t = typeMap[k.toLowerCase()] ?? '';
         if (v !== null && typeof v === 'object') {
-          // Handle arrays - convert to Postgres array format
-          if (Array.isArray(v)) {
-            return `{${v.map(item => `"${item}"`).join(',')}}`;
+          if (t === 'json' || t === 'jsonb') return JSON.stringify(v);
+          if (Array.isArray(v) && t.endsWith('[]')) return pgArrayLiteral(v);
+          // jsonb param receiving an array, or unknown type: send as json text
+          if (Array.isArray(v) && v.every((i) => i !== null && typeof i === 'object')) {
+            return JSON.stringify(v);
           }
           return JSON.stringify(v);
         }

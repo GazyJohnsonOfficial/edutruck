@@ -20,6 +20,8 @@ import {
 import {
   formatCurrency,
   isValidGhanaPhone,
+  todayIso,
+  todayLabel,
   type CollectorAuthorization,
   type GuardianRecord,
   type LinkVerificationItem,
@@ -39,6 +41,7 @@ interface StudentsViewProps {
   linkQueue: LinkVerificationItem[];
   collectors: CollectorAuthorization[];
   passMarkPercent?: number;
+  schoolName?: string | undefined;
   onCreateStudent: (student: StudentRecord) => void;
   onUpdateStudent: (student: StudentRecord, historyDetail: string) => void;
   onBulkUpdateClass: (ids: string[], classId: string) => void;
@@ -84,6 +87,7 @@ export function StudentsView({
   linkQueue,
   collectors,
   passMarkPercent = 50,
+  schoolName,
   onCreateStudent,
   onUpdateStudent,
   onBulkUpdateClass,
@@ -181,7 +185,7 @@ export function StudentsView({
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [gender, setGender] = useState<'Female' | 'Male'>('Female');
-  const [dob, setDob] = useState('2013-06-15');
+  const [dob, setDob] = useState('');
   const [newClassId, setNewClassId] = useState(classes[0]?.id ?? '');
   const [gName, setGName] = useState('');
   const [gPhone, setGPhone] = useState('');
@@ -190,13 +194,13 @@ export function StudentsView({
   const [prevSchool, setPrevSchool] = useState('');
 
   // Promotion & Status
-  const [promoSourceClass, setPromoSourceClass] = useState('c-7a');
-  const [promoTargetClass, setPromoTargetClass] = useState('c-8a');
+  const [promoSourceClass, setPromoSourceClass] = useState(classes[0]?.id ?? '');
+  const [promoTargetClass, setPromoTargetClass] = useState(classes[1]?.id ?? classes[0]?.id ?? '');
   const [promoExceptions, setPromoExceptions] = useState<string[]>([]);
   const [promoPreviewOpen, setPromoPreviewOpen] = useState(false);
   const [statusTargetId, setStatusTargetId] = useState(students[0]?.id ?? '');
   const [statusNextState, setStatusNextState] = useState<StudentStatus>('Suspended');
-  const [statusDate, setStatusDate] = useState('2026-12-16');
+  const [statusDate, setStatusDate] = useState(() => todayIso());
   const [statusReason, setStatusReason] = useState('');
 
   // Guardians sub-views
@@ -335,7 +339,7 @@ export function StudentsView({
       className: cls?.name ?? 'Unassigned',
       stream: cls?.stream ?? '-',
       status: 'Active',
-      admissionDate: '2026-12-16',
+      admissionDate: todayLabel(),
       address: 'Pending address verification',
       previousSchool: prevSchool.trim() || 'Direct Entry',
       newIntake: true,
@@ -367,7 +371,7 @@ export function StudentsView({
       history: [
         {
           id: `h-${Date.now()}`,
-          date: 'Dec 16, 2026',
+          date: todayLabel(),
           actor: 'Headteacher',
           action: 'Enrolled',
           detail: `Assigned admission number SCH-2026-0${nextNum} (${cls?.name ?? 'Unassigned'})${
@@ -2417,7 +2421,7 @@ export function StudentsView({
                           id: `doc-${Date.now()}`,
                           title: newDocTitle.trim(),
                           type: newDocType,
-                          uploadedAt: 'Dec 16, 2026',
+                          uploadedAt: todayLabel(),
                           expiryDate: newDocExpiry || undefined,
                           visibility: newDocVis,
                         };
@@ -2529,7 +2533,7 @@ export function StudentsView({
                               {
                                 id: `n-${Date.now()}`,
                                 author: 'Headteacher',
-                                date: 'Dec 16, 2026',
+                                date: todayLabel(),
                                 visibility: newNoteVis,
                                 content: newNoteText.trim(),
                               },
@@ -2604,7 +2608,7 @@ export function StudentsView({
           '',
           'Signed,',
           'Headteacher / Whole-School Administrator',
-          'Scholaris International Academy',
+          schoolName ?? 'School',
         ].join('\n');
 
         return (

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BellRing,
   Check,
@@ -92,6 +92,7 @@ import {
   adminWithdrawStudent,
   adminPublishReportCards,
   adminAddStudentNote,
+  getMyProfile,
   getSupabase,
 } from '@edutrack/api-client';
 import { useAdminData } from './data/use-admin-data';
@@ -208,6 +209,9 @@ export function AdminPortal() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data, isLoading, isError, schoolId } = useAdminData();
+  const profileQ = useQuery({ queryKey: ['admin', 'profile'], queryFn: getMyProfile });
+  const userName = profileQ.data?.full_name ?? 'Administrator';
+  const userEmail = profileQ.data?.email ?? '';
 
   const [activeTab, setActiveTab] = useState<SchoolNavTab>('Dashboard');
   const [subSectionHint, setSubSectionHint] = useState<string | undefined>(undefined);
@@ -1107,6 +1111,7 @@ export function AdminPortal() {
         }}
         profileOpen={profileOpen}
         unreadCount={unreadAlertsCount}
+        userName={userName}
       />
 
       <div className="w-full px-3 sm:px-4 lg:px-5 py-4 sm:py-5 overflow-x-clip">
@@ -1305,6 +1310,7 @@ export function AdminPortal() {
               notices={notices}
               events={events}
               publishedClassesCount={publishedClasses.length}
+              currentUserName={userName}
               trendData={trendData ?? { '1W': [], '1M': [], Term: [] }}
               onNavigate={handleNavigate}
               onRemindTeacher={(sub) => {
@@ -1337,6 +1343,7 @@ export function AdminPortal() {
               linkQueue={linkQueue}
               collectors={collectors}
               passMarkPercent={settings.passMarkPercent}
+              schoolName={settings.schoolName}
               onCreateStudent={(st) => void handleCreateStudent(st)}
               onUpdateStudent={(updated, historyDetail) => void handleUpdateStudent(updated, historyDetail)}
               onBulkUpdateClass={handleBulkUpdateClass}
@@ -1383,6 +1390,8 @@ export function AdminPortal() {
               publishedClasses={publishedClasses}
               openImportsCount={openImportsCount}
               settings={settings}
+              schoolName={settings.schoolName}
+              currentUserName={userName}
               activeRole={activeRole}
               onCreateAcademicYear={(yr) => {
                 if (!schoolId) return;
@@ -1906,6 +1915,7 @@ export function AdminPortal() {
               subjects={subjects}
               guardians={guardians}
               auditLogs={data.auditLogs}
+              currentUserName={userName}
               onInviteUser={(u) => {
                 if (!schoolId) return;
                 void call(adminInviteUser(schoolId, u.email, u.name, u.role)).then((ok) => {
@@ -2446,6 +2456,8 @@ export function AdminPortal() {
       <UserProfileDropdown
         open={profileOpen}
         schoolName={settings.schoolName}
+        userName={userName}
+        userEmail={userEmail}
         activeRole={activeRole}
         activeSessions={activeSessions}
         onEndSession={(sessionId) => {
@@ -2465,6 +2477,7 @@ export function AdminPortal() {
         open={drawerOpen}
         activeTab={activeTab}
         schoolName={settings.schoolName}
+        userName={userName}
         activeRole={activeRole}
         onSwitchRole={(role) => {
           setActiveRole(role);

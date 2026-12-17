@@ -13,6 +13,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { todayLabel } from '../data/schoolData';
 import type {
   AcademicTerm,
   GradingBand,
@@ -29,6 +30,7 @@ interface BroadsheetsViewProps {
   gradingBands: GradingBand[];
   marksSubmissions: MarksSubmission[];
   students: StudentRecord[];
+  schoolName?: string | undefined;
   onToast: (msg: string) => void;
 }
 
@@ -119,6 +121,7 @@ export function BroadsheetsView({
   gradingBands,
   marksSubmissions,
   students,
+  schoolName,
   onToast,
 }: BroadsheetsViewProps) {
   const defaultTermId = terms.find((t) => t.isCurrent)?.id ?? terms[0]?.id ?? '';
@@ -443,7 +446,7 @@ export function BroadsheetsView({
       tableHtml = `
         <table>
           <thead>
-            <tr><th colspan="${headers.length}" style="font-size:15px;text-align:left;">Scholaris International Academy — Class Broadsheet</th></tr>
+            <tr><th colspan="${headers.length}" style="font-size:15px;text-align:left;">${escHtml(schoolName ?? 'School')} — Class Broadsheet</th></tr>
             <tr><th colspan="${headers.length}" style="font-size:12px;text-align:left;font-weight:normal;">Term: ${escHtml(activeTerm?.year ?? '')} ${escHtml(activeTerm?.name ?? '')} | Scope: ${escHtml(selectedClassName)}</th></tr>
             <tr style="background:#0d0c22;color:#ffffff;font-weight:bold;">
               ${headers.map((h) => `<th>${escHtml(h)}</th>`).join('')}
@@ -488,7 +491,7 @@ export function BroadsheetsView({
       tableHtml = `
         <table>
           <thead>
-            <tr><th colspan="${headers.length}" style="font-size:15px;text-align:left;">Scholaris International Academy — Subject Broadsheet (${escHtml(selectedSubject)})</th></tr>
+            <tr><th colspan="${headers.length}" style="font-size:15px;text-align:left;">${escHtml(schoolName ?? 'School')} — Subject Broadsheet (${escHtml(selectedSubject)})</th></tr>
             <tr><th colspan="${headers.length}" style="font-size:12px;text-align:left;font-weight:normal;">Term: ${escHtml(activeTerm?.year ?? '')} ${escHtml(activeTerm?.name ?? '')} | Scope: ${escHtml(selectedClassName)} | Subject Mean: ${overallSubjectMean}%</th></tr>
             <tr style="background:#0d0c22;color:#ffffff;font-weight:bold;">
               ${headers.map((h) => `<th>${escHtml(h)}</th>`).join('')}
@@ -1170,7 +1173,7 @@ export function BroadsheetsView({
                     <strong>Cohort Mean:</strong>{' '}
                     {mode === 'class' ? overallClassMean : overallSubjectMean}%
                   </p>
-                  <p className="text-[#6B7280]">Generated: Dec 16, 2026</p>
+                  <p className="text-[#6B7280]">Generated: {todayLabel()}</p>
                 </div>
               </div>
 
