@@ -9,6 +9,7 @@ import { AcceptInvitePage } from '../features/auth/pages/accept-invite-page';
 import { SchoolSelectPage } from '../features/auth/pages/school-select-page';
 import { RoleHomeRedirect } from '../features/home/role-home-redirect';
 import { DirectorGate } from '../features/director/director-gate';
+import { AdminGate } from '../features/admin/admin-gate';
 import { NotFoundPage } from '../app/pages/not-found-page';
 
 /**
@@ -36,13 +37,14 @@ export const router = createBrowserRouter([
         element: <AppShell />,
         children: [
           { path: '/app', element: <DirectorGate /> },
+          { path: '/app/admin', element: <AdminGate /> },
           { path: '/app/home/:role', element: <RoleHomeRedirect /> },
           { path: '/app/notifications', element: <PlaceholderPage title="Notifications" /> },
           { path: '/app/me', element: <PlaceholderPage title="My profile" /> },
-          { path: '/app/admin/users', element: <PlaceholderPage title="Users" /> },
-          { path: '/app/admin/roles', element: <PlaceholderPage title="Roles" /> },
-          { path: '/app/admin/settings', element: <PlaceholderPage title="School settings" /> },
-          { path: '/app/admin/audit', element: <PlaceholderPage title="Audit log" /> },
+          { path: '/app/admin/users', element: <AdminGate /> },
+          { path: '/app/admin/roles', element: <AdminGate /> },
+          { path: '/app/admin/settings', element: <AdminGate /> },
+          { path: '/app/admin/audit', element: <AdminGate /> },
         ],
       },
       { path: '/', element: <Navigate to="/login" replace /> },
