@@ -51,6 +51,7 @@ interface DashboardViewProps {
   events: CalendarEventItem[];
   publishedClassesCount?: number;
   currentUserName?: string | undefined;
+  feesCollectedToday?: number | undefined;
   trendData: Record<'1W' | '1M' | 'Term', AttendanceTrendPoint[]>;
   onNavigate: (tab: SchoolNavTab, subSection?: string) => void;
   onRemindTeacher: (submission: MarksSubmission) => void;
@@ -118,6 +119,7 @@ export function DashboardView({
   events,
   publishedClassesCount = 1,
   currentUserName,
+  feesCollectedToday = 0,
   trendData,
   onNavigate,
   onRemindTeacher,
@@ -648,7 +650,7 @@ export function DashboardView({
           </div>
           <div className="mt-2.5 flex items-baseline gap-2.5">
             <span className="text-[30px] sm:text-[34px] font-semibold text-[#0F172A] tracking-tight tabular-nums leading-none">
-              $3,850
+              {formatCurrency(feesCollectedToday)}
             </span>
             <span className="text-[12px] font-medium text-[#059669]">Read-only</span>
           </div>

@@ -60,6 +60,7 @@ interface CommsViewProps {
   feeStructures: FeeStructureItem[];
   feeRequests: FeeChangeRequest[];
   paymentReceipts: PaymentReceiptViewItem[];
+  feesCollectedToday?: number | undefined;
   absenceFollowUps: AbsenceFollowUpItem[];
   settings: SchoolSettingsState;
   onSendNotice: (notice: NoticeItem, options?: { isBulkSms?: boolean; isEmergency?: boolean }) => void;
@@ -108,6 +109,7 @@ export function CommsReportsView({
   feeStructures,
   feeRequests,
   paymentReceipts,
+  feesCollectedToday = 0,
   absenceFollowUps,
   settings,
   onSendNotice,
@@ -1085,6 +1087,7 @@ export function CommsReportsView({
         const totalPaid = students.reduce((acc, s) => acc + s.feePaid, 0);
         const totalOutstanding = Math.max(0, totalBilled - totalPaid);
         const collectionRate = totalBilled > 0 ? Math.round((totalPaid / totalBilled) * 100) : 0;
+        const collectedToday = feesCollectedToday;
 
         return (
           <div className="space-y-4">
@@ -1114,7 +1117,9 @@ export function CommsReportsView({
                 </div>
                 <div className="p-3.5 rounded-[16px] bg-[#ECFDF5]">
                   <p className="text-[11px] text-[#047857]">Collected Today</p>
-                  <p className="text-[20px] font-semibold text-[#059669] mt-0.5">$3,850</p>
+                  <p className="text-[20px] font-semibold text-[#059669] mt-0.5">
+                    {formatCurrency(collectedToday)}
+                  </p>
                 </div>
                 <div className="p-3.5 rounded-[16px] bg-[#F4F5F8]">
                   <p className="text-[11px] text-[#6B7280]">Total Collected</p>

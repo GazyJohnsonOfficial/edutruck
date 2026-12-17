@@ -189,6 +189,13 @@ const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '') || 'item';
 
+function greetingLabel(): string {
+  const h = new Date().getHours();
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
 async function verifyTotpCode(code: string): Promise<void> {
   const supabase = getSupabase();
   const { data: factors, error: listErr } = await supabase.auth.mfa.listFactors();
@@ -1163,7 +1170,7 @@ export function AdminPortal() {
           {activeTab === 'Dashboard' ? (
             <div className="min-w-0">
               <h1 className="text-[24px] sm:text-[28px] lg:text-[30px] font-semibold text-[#0F172A] tracking-tight leading-tight text-balance">
-                School Administration
+                {greetingLabel()}, {userName}
               </h1>
               <p className="text-[13px] text-[#64748B] mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-relaxed">
                 <span className="font-medium text-[#334155]">{settings.schoolName}</span>
@@ -1311,6 +1318,7 @@ export function AdminPortal() {
               events={events}
               publishedClassesCount={publishedClasses.length}
               currentUserName={userName}
+              feesCollectedToday={data.feesCollectedToday}
               trendData={trendData ?? { '1W': [], '1M': [], Term: [] }}
               onNavigate={handleNavigate}
               onRemindTeacher={(sub) => {
@@ -2104,6 +2112,7 @@ export function AdminPortal() {
               feeStructures={feeStructures}
               feeRequests={feeRequests}
               paymentReceipts={paymentReceipts}
+              feesCollectedToday={data.feesCollectedToday}
               absenceFollowUps={absenceFollowUps}
               settings={settings}
               onSendNotice={(n: NoticeItem, options?: { isBulkSms?: boolean; isEmergency?: boolean }) => {

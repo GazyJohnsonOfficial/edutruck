@@ -751,6 +751,7 @@ export interface AdminData {
   inbox: MessageInboxItem[];
   events: CalendarEventItem[];
   paymentReceipts: PaymentReceiptViewItem[];
+  feesCollectedToday: number;
   dataHistory: DataActivityRecord[];
   feeStructures: FeeStructureItem[];
   settings: SchoolSettingsState;
@@ -857,6 +858,13 @@ export function useAdminData() {
       inbox: (cf.inbox ?? []).map(mapInbox),
       events: (cf.events ?? []).map(mapEvent),
       paymentReceipts: (cf.payment_receipts ?? []).map(mapReceipt),
+      feesCollectedToday: ((cf.payment_receipts ?? []) as AdminFeedRow[])
+        .filter((r) => {
+          if (str(r.status) !== 'Confirmed') return false;
+          const d = r.date ? new Date(String(r.date)) : null;
+          return d != null && !Number.isNaN(d.getTime()) && d.toDateString() === new Date().toDateString();
+        })
+        .reduce((acc, r) => acc + num(r.amount), 0),
       dataHistory: (cf.data_history ?? []).map(mapDataHistory),
       feeStructures: (cf.fee_structures ?? []).map(mapFeeStructure),
       settings: mapSettings(settingsRow),
