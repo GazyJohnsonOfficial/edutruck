@@ -2,14 +2,10 @@
 // @ts-nocheck - verbatim port of reference admin UI (was compiled without strict mode)
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowUpRight,
   BellRing,
-  Calendar,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Database,
   FileCheck2,
   Megaphone,
   Pause,
@@ -116,7 +112,6 @@ export function DashboardView({
   roleRequests,
   feeRequests,
   notices,
-  events,
   publishedClassesCount = 1,
   currentUserName,
   feesCollectedToday = 0,
@@ -204,8 +199,6 @@ export function DashboardView({
   const totalOutstanding = Math.max(0, totalBilled - totalPaid);
 
   const missingClassCount = students.filter((s) => !s.classId).length;
-  const missingGuardianCount = students.filter((s) => s.guardians.length === 0).length;
-  const unverifiedLinksCount = students.filter((s) => s.guardians.some((g) => !g.verified)).length;
 
   const subjectAnalytics = marksSubmissions.map((sub) => {
     const completionPct = Math.round((sub.studentsScored / Math.max(1, sub.totalStudents)) * 100);
@@ -417,8 +410,6 @@ export function DashboardView({
   const withdrawnCount = students.filter((s) => s.status === 'Withdrawn').length;
   const approvedSubjectsCount = marksSubmissions.filter((m) => m.status === 'Approved').length;
 
-  const draftNotices = notices.filter((n) => n.status === 'Draft');
-  const scheduledNotices = notices.filter((n) => n.status === 'Scheduled');
   const ringRadius = 21;
   const ringCircumference = 2 * Math.PI * ringRadius;
 
@@ -1165,115 +1156,6 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* 5. Calendar & Operational Health Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Upcoming Calendar (5 cols) */}
-        <section className="lg:col-span-5 bg-white rounded-2xl p-5 sm:p-6 border border-[#E4E7EC]">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#F1F3F6] mb-3">
-            <div>
-              <h2 className="text-[15.5px] font-semibold text-[#0F172A] flex items-center gap-1.5">
-                <Calendar className="w-4 h-4 text-[#5B3DF5]" />
-                Upcoming Calendar
-              </h2>
-              <p className="text-[12px] text-[#64748B] tabular-nums">
-                Term 1 closes Dec 18, 2026
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('Comms', 'calendar')}
-              className="text-[12.5px] font-medium text-[#5B3DF5] hover:text-[#4328D6] cursor-pointer"
-            >
-              Calendar
-            </button>
-          </div>
-          <div className="divide-y divide-[#F1F3F6]">
-            {events.slice(0, 3).map((ev) => (
-              <div key={ev.id} className="py-2.5 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-[13px] font-medium text-[#0F172A] truncate">{ev.title}</p>
-                  <p className="text-[11.5px] text-[#64748B] tabular-nums">{ev.date}</p>
-                </div>
-                <span className="text-[11.5px] font-medium text-[#64748B] shrink-0">
-                  {ev.category}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* System Health & Queues (7 cols, Hairline-divided) */}
-        <section className="lg:col-span-7 bg-white rounded-2xl border border-[#E4E7EC] grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#ECEEF2] overflow-hidden">
-          <button
-            type="button"
-            onClick={() => onNavigate('Students', 'data-quality')}
-            className="p-5 sm:p-6 text-left hover:bg-[#FAFBFD] transition-colors cursor-pointer flex flex-col justify-between"
-          >
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] font-semibold text-[#0F172A] inline-flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4 text-[#D97706]" />
-                  Data Quality
-                </span>
-                <span className="text-[12px] font-semibold text-[#B45309] tabular-nums">
-                  {missingClassCount + missingGuardianCount + unverifiedLinksCount} issues
-                </span>
-              </div>
-              <p className="mt-2.5 text-[12.5px] text-[#64748B] tabular-nums leading-relaxed">
-                {missingClassCount} unassigned class · {missingGuardianCount} missing guardian ·{' '}
-                {unverifiedLinksCount} unverified link
-              </p>
-            </div>
-            <span className="mt-3 text-[12px] font-medium text-[#5B3DF5]">Fix records →</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('Comms', 'compose')}
-            className="p-5 sm:p-6 text-left hover:bg-[#FAFBFD] transition-colors cursor-pointer flex flex-col justify-between"
-          >
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] font-semibold text-[#0F172A]">Notices Queue</span>
-                <span className="text-[12px] font-semibold text-[#5B3DF5] tabular-nums">
-                  {draftNotices.length + scheduledNotices.length} queued
-                </span>
-              </div>
-              <p className="mt-2.5 text-[12.5px] text-[#64748B] line-clamp-2 leading-relaxed">
-                {draftNotices.length > 0
-                  ? `Draft: ${draftNotices[0].title}`
-                  : scheduledNotices.length > 0
-                  ? `Scheduled: ${scheduledNotices[0].title}`
-                  : 'All composed notices have been published'}
-              </p>
-            </div>
-            <span className="mt-3 text-[12px] font-medium text-[#5B3DF5]">Open composer →</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('Settings')}
-            className="p-5 sm:p-6 text-left hover:bg-[#FAFBFD] transition-colors cursor-pointer flex flex-col justify-between"
-          >
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] font-semibold text-[#0F172A] inline-flex items-center gap-1.5">
-                  <Database className="w-4 h-4 text-[#059669]" />
-                  System Status
-                </span>
-                <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#059669]">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  04:00 AM
-                </span>
-              </div>
-              <p className="mt-2.5 text-[12.5px] text-[#64748B] tabular-nums leading-relaxed">
-                3 bounced SMS numbers (repair needed) · 0 failed print jobs
-              </p>
-            </div>
-            <span className="mt-3 text-[12px] font-medium text-[#5B3DF5]">Inspect integrations →</span>
-          </button>
-        </section>
-      </div>
     </div>
   );
 }
