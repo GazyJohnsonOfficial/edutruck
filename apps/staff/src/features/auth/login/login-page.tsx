@@ -598,8 +598,8 @@ export function LoginPage() {
       </aside>
 
       {/* Right Column: High-End Pure White Academic Authentication Panel */}
-      <section className="h-full overflow-hidden flex flex-col justify-between bg-white px-6 sm:px-10 md:px-12 lg:px-12 xl:px-14 py-6 sm:py-8">
-        <div className="w-full max-w-[460px] mx-auto flex-1 flex flex-col justify-between min-h-0">
+      <section className="h-full overflow-y-auto flex flex-col bg-white px-6 sm:px-10 md:px-12 lg:px-10 xl:px-12 py-6 sm:py-8">
+        <div className="w-full max-w-[520px] mx-auto flex-1 flex flex-col min-h-0">
           {/* Institutional Header */}
           <header className="flex items-center justify-between gap-3 pb-3 shrink-0 border-b border-[#F1F5F9]">
             <div className="flex items-center gap-3 min-w-0">
@@ -647,7 +647,7 @@ export function LoginPage() {
           </header>
 
           {/* Main Form Stack */}
-          <div className="my-auto w-full py-2">
+          <div className="w-full pt-10 sm:pt-14 pb-8">
             {authSuccess ? (
               <div
                 role="status"
@@ -728,6 +728,41 @@ export function LoginPage() {
               </div>
             ) : (
               <div>
+                {/* Centered brand mark above the sign-in prompt */}
+                <div className="flex justify-center mb-7">
+                  <div
+                    className="w-[68px] h-[68px] rounded-[16px] bg-[#0F172A] flex items-center justify-center shadow-[0_8px_24px_rgba(15,23,42,0.22)]"
+                    aria-hidden="true"
+                  >
+                    <svg
+                      width="34"
+                      height="34"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        d="M4 19V7.5L12 4L20 7.5V19"
+                        stroke="#FFFFFF"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M8.5 19V11.5C8.5 9.84 10.07 8.5 12 8.5C13.93 8.5 15.5 9.84 15.5 11.5V19"
+                        stroke="#38BDF8"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M3 19H21"
+                        stroke="#FFFFFF"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </div>
+                </div>
 
                 {step === 'account' && (
                   <div>
@@ -1153,7 +1188,7 @@ export function LoginPage() {
           </div>
 
           {/* Minimal Institutional Footer */}
-          <footer className="pt-2 text-[12px] text-[#64748B] font-medium shrink-0">
+          <footer className="mt-auto pt-2 text-[12px] text-[#64748B] font-medium shrink-0">
             <span>© {new Date().getFullYear()} EduTrack</span>
           </footer>
         </div>
