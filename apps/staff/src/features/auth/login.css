@@ -1,0 +1,106 @@
+@keyframes field-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  18% {
+    transform: translateX(-5px);
+  }
+  36% {
+    transform: translateX(5px);
+  }
+  54% {
+    transform: translateX(-4px);
+  }
+  72% {
+    transform: translateX(3px);
+  }
+  88% {
+    transform: translateX(-2px);
+  }
+}
+
+@keyframes success-card-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes success-ring-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes success-halo-pulse {
+  0% {
+    opacity: 0.48;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes checkmark-draw {
+  0% {
+    stroke-dashoffset: 36;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.font-editorial {
+  font-family: 'Fraunces', Georgia, serif;
+}
+
+.animate-field-shake {
+  animation: field-shake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.animate-success-card {
+  animation: success-card-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-success-ring {
+  animation: success-ring-pop 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-success-halo {
+  animation: success-halo-pulse 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+
+.animate-checkmark-draw {
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  animation: checkmark-draw 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.18s forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-field-shake,
+  .animate-success-card,
+  .animate-success-ring,
+  .animate-success-halo {
+    animation: none;
+  }
+  .animate-checkmark-draw {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

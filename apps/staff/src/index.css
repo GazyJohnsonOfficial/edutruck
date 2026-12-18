@@ -1,3 +1,4 @@
 @import '@edutrack/ui/styles.css';
 @import './features/director/director.css';
 @import './features/admin/admin.css';
+@import './features/auth/login.css';

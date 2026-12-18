@@ -2,7 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router';
 import { RootLayout } from '../app/layouts/root-layout';
 import { AuthLayout } from '../app/layouts/auth-layout';
 import { AppShell } from '../app/layouts/app-shell';
-import { SignInPage } from '../features/auth/pages/sign-in-page';
+import { LoginPage } from '../features/auth/login/login-page';
 import { MfaPage } from '../features/auth/pages/mfa-page';
 import { ForgotPasswordPage } from '../features/auth/pages/forgot-password-page';
 import { AcceptInvitePage } from '../features/auth/pages/accept-invite-page';
@@ -23,7 +23,7 @@ export const router = createBrowserRouter([
       {
         element: <AuthLayout />,
         children: [
-          { path: '/login', element: <SignInPage /> },
+          { path: '/login', element: <LoginPage /> },
           { path: '/mfa', element: <MfaPage /> },
           { path: '/forgot-password', element: <ForgotPasswordPage /> },
           { path: '/accept-invite', element: <AcceptInvitePage /> },
