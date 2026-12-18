@@ -5,6 +5,7 @@ import { AppShell } from '../app/layouts/app-shell';
 import { LoginPage } from '../features/auth/login/login-page';
 import { MfaPage } from '../features/auth/pages/mfa-page';
 import { ForgotPasswordPage } from '../features/auth/pages/forgot-password-page';
+import { ResetPasswordPage } from '../features/auth/pages/reset-password-page';
 import { AcceptInvitePage } from '../features/auth/pages/accept-invite-page';
 import { SchoolSelectPage } from '../features/auth/pages/school-select-page';
 import { RoleHomeRedirect } from '../features/home/role-home-redirect';
@@ -33,6 +34,7 @@ export const router = createBrowserRouter([
         path: '/school-select',
         element: <SchoolSelectPage />,
       },
+      { path: '/reset-password', element: <ResetPasswordPage /> },
       {
         element: <AppShell />,
         children: [

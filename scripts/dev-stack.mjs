@@ -16,13 +16,19 @@
  * Usage: node scripts/dev-stack.mjs   (then set VITE_SUPABASE_URL=http://127.0.0.1:54321)
  */
 import { createServer } from 'node:http';
-import { createHmac, timingSafeEqual, randomUUID, randomBytes } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual, randomUUID, randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { sendMail, isMailConfigured } from './mail.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+try {
+  process.loadEnvFile?.(join(root, '.env'));
+} catch {
+  // .env optional — SMTP simply stays unconfigured
+}
 const PORT = Number(process.env.DEVSTACK_PORT ?? 54321);
 const JWT_SECRET = 'edutrack-dev-jwt-secret-key-0123456789abcdef';
 const ACCESS_TTL = 60 * 60; // 1h, refreshed automatically by supabase-js
@@ -322,7 +328,53 @@ async function handleAuth(req, res, url) {
   }
 
   if (path === '/logout' && req.method === 'POST') return json(res, 204, undefined);
-  if (path === '/recover' && req.method === 'POST') return json(res, 200, {});
+
+  if (path === '/recover' && req.method === 'POST') {
+    const body = await readBody(req);
+    const email = String(body.email ?? '').trim().toLowerCase();
+    if (email) {
+      const { rows } = await authDb.query(
+        'select id, email from auth.users where lower(email) = $1',
+        [email],
+      );
+      const u = rows[0];
+      if (u) {
+        const raw = randomBytes(32).toString('base64url');
+        const hash = createHash('sha256').update(raw).digest('hex');
+        await authDb.query(
+          `insert into auth.recovery_tokens (token_hash, user_id, expires_at)
+           values ($1, $2, now() + interval '1 hour')`,
+          [hash, u.id],
+        );
+        const link = `${process.env.SITE_URL ?? 'http://localhost:5173'}/reset-password?token=${encodeURIComponent(raw)}`;
+        await sendMail({
+          to: u.email,
+          subject: 'Reset your EduTrack password',
+          text: `Reset your EduTrack staff password:\n\n${link}\n\nThis link expires in 1 hour. If you did not request this, you can ignore this email.`,
+          html: `<p>Reset your EduTrack staff password:</p><p><a href="${link}">Choose a new password</a></p><p>This link expires in 1 hour. If you did not request this, you can ignore this email.</p>`,
+        }).catch((e) => console.error('[mail] recover send failed:', e.message));
+      }
+    }
+    // Always 200 — never reveal whether the address exists.
+    return json(res, 200, {});
+  }
+
+  if (path === '/recover/confirm' && req.method === 'POST') {
+    const body = await readBody(req);
+    const hash = createHash('sha256')
+      .update(String(body.token ?? ''))
+      .digest('hex');
+    const { rows } = await authDb.query(
+      `update auth.recovery_tokens set used_at = now()
+        where token_hash = $1 and used_at is null and expires_at > now()
+        returning user_id`,
+      [hash],
+    );
+    if (!rows.length) {
+      return gotrueError(res, 400, 'Invalid or expired reset token', 'invalid_token');
+    }
+    return json(res, 200, await issueSession(rows[0].user_id));
+  }
 
   if (path === '/user' && req.method === 'PUT') {
     const claims = bearer(req) ? verifyJwt(bearer(req)) : null;
@@ -868,6 +920,15 @@ const server = createServer(async (req, res) => {
 
 await authDb.connect();
 await restPool.query('select 1');
+await authDb.query(
+  `create table if not exists auth.recovery_tokens (
+     token_hash text primary key,
+     user_id uuid not null references auth.users (id) on delete cascade,
+     expires_at timestamptz not null,
+     used_at timestamptz,
+     created_at timestamptz not null default now()
+   )`,
+);
 
 // Write env files so Vite picks up the local API (gitignored).
 for (const app of ['staff', 'parent', 'platform']) {
@@ -882,6 +943,7 @@ for (const app of ['staff', 'parent', 'platform']) {
 server.listen(PORT, () => {
   console.log(`EduTrack dev stack listening on http://127.0.0.1:${PORT}`);
   console.log('  /auth/v1  GoTrue-compatible auth shim');
+  console.log(`  mail      ${isMailConfigured() ? 'SMTP configured' : 'NOT configured (emails logged only)'}`);
   console.log('  /rest/v1  PostgREST-subset REST shim (real RLS)');
   console.log('Wrote VITE_SUPABASE_* to apps/{staff,parent,platform}/.env.local');
   console.log('Restart vite dev servers to pick up env.');

@@ -455,7 +455,7 @@ export function LoginPage() {
     setForgotBusy(true);
     try {
       await getSupabase().auth.resetPasswordForEmail(target, {
-        redirectTo: `${window.location.origin}/forgot-password`,
+        redirectTo: `${window.location.origin}/reset-password`,
       });
     } catch {
       // Always show the same confirmation to avoid account enumeration.
