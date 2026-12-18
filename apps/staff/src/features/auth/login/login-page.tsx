@@ -555,7 +555,7 @@ export function LoginPage() {
             <Check className="w-2.5 h-2.5 stroke-[3]" />
           </span>
         </span>
-        <span className="text-[12.5px] text-[#475569] group-hover:text-[#0F172A] font-medium transition-colors">
+        <span className="text-[13px] text-[#475569] group-hover:text-[#0F172A] font-medium transition-colors">
           Remember this device for 30 days
         </span>
       </label>
@@ -563,7 +563,7 @@ export function LoginPage() {
   );
 
   const legalFooter = (
-    <p className="mt-4 text-center text-[11.5px] leading-[1.5] text-[#64748B]">
+    <p className="mt-4 text-center text-[12px] leading-[1.5] text-[#64748B]">
       By continuing, you agree to the{' '}
       <button
         type="button"
@@ -598,8 +598,8 @@ export function LoginPage() {
       </aside>
 
       {/* Right Column: High-End Pure White Academic Authentication Panel */}
-      <section className="h-full overflow-hidden flex flex-col justify-between bg-white px-6 sm:px-10 md:px-10 lg:px-14 xl:px-16 py-5 sm:py-6">
-        <div className="w-full max-w-[400px] mx-auto flex-1 flex flex-col justify-between min-h-0">
+      <section className="h-full overflow-hidden flex flex-col justify-between bg-white px-6 sm:px-10 md:px-12 lg:px-12 xl:px-14 py-6 sm:py-8">
+        <div className="w-full max-w-[460px] mx-auto flex-1 flex flex-col justify-between min-h-0">
           {/* Institutional Header */}
           <header className="flex items-center justify-between gap-3 pb-3 shrink-0 border-b border-[#F1F5F9]">
             <div className="flex items-center gap-3 min-w-0">
@@ -636,10 +636,10 @@ export function LoginPage() {
                 </svg>
               </div>
               <div className="min-w-0">
-                <p className="text-[14.5px] font-bold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
+                <p className="text-[15.5px] font-bold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
                   EduTrack
                 </p>
-                <p className="text-[11.5px] text-[#64748B] font-medium leading-tight mt-0.5 truncate">
+                <p className="text-[12px] text-[#64748B] font-medium leading-tight mt-0.5 truncate">
                   Staff Portal
                 </p>
               </div>
@@ -680,10 +680,10 @@ export function LoginPage() {
                   </div>
                 </div>
 
-                <h1 className="mt-4 text-[22px] sm:text-[24px] font-bold tracking-[-0.025em] text-[#0F172A]">
+                <h1 className="mt-4 text-[24px] sm:text-[26px] font-bold tracking-[-0.025em] text-[#0F172A]">
                   {authSuccess.heading}
                 </h1>
-                <p className="mt-1.5 text-[13.5px] leading-[1.5] text-[#475569]">
+                <p className="mt-1.5 text-[14px] leading-[1.5] text-[#475569]">
                   {authSuccess.detail}
                 </p>
 
@@ -713,7 +713,7 @@ export function LoginPage() {
                 <button
                   type="button"
                   onClick={() => navigate('/app')}
-                  className="w-full h-[44px] mt-6 rounded-[8px] bg-[#0F172A] hover:bg-[#1E293B] text-white text-[14px] font-semibold shadow-[0_4px_12px_rgba(15,23,42,0.2)] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/40 focus-visible:ring-offset-2"
+                  className="w-full h-[46px] mt-6 rounded-[8px] bg-[#0F172A] hover:bg-[#1E293B] text-white text-[14px] font-semibold shadow-[0_4px_12px_rgba(15,23,42,0.2)] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/40 focus-visible:ring-offset-2"
                 >
                   Enter Staff Portal
                 </button>
@@ -721,7 +721,7 @@ export function LoginPage() {
                 <button
                   type="button"
                   onClick={handleResetFlow}
-                  className="w-full mt-3 py-1.5 text-[12.5px] font-medium text-[#64748B] hover:text-[#0F172A] underline transition-colors cursor-pointer"
+                  className="w-full mt-3 py-1.5 text-[13px] font-medium text-[#64748B] hover:text-[#0F172A] underline transition-colors cursor-pointer"
                 >
                   Sign in with a different account
                 </button>
@@ -731,10 +731,10 @@ export function LoginPage() {
 
                 {step === 'account' && (
                   <div>
-                    <h1 className="text-[24px] sm:text-[28px] font-bold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
+                    <h1 className="text-[26px] sm:text-[30px] font-bold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
                       Sign in to portal
                     </h1>
-                    <p className="mt-1.5 text-[13.5px] text-[#64748B]">
+                    <p className="mt-1.5 text-[14px] text-[#64748B]">
                       Access attendance, assessments, fees and parent communication.
                     </p>
 
@@ -750,7 +750,7 @@ export function LoginPage() {
                       >
                         <label
                           htmlFor="name"
-                          className="block text-[12.5px] font-semibold text-[#1E293B] mb-1.5"
+                          className="block text-[13px] font-semibold text-[#1E293B] mb-1.5"
                         >
                           Full name
                         </label>
@@ -768,7 +768,7 @@ export function LoginPage() {
                             }
                           }}
                           placeholder="Ama Admin"
-                          className={`w-full h-[44px] px-3.5 rounded-[8px] text-[14px] text-[#0F172A] placeholder:text-[#94A3B8] border outline-none transition-all duration-150 ${
+                          className={`w-full h-[46px] px-3.5 rounded-[8px] text-[14.5px] text-[#0F172A] placeholder:text-[#94A3B8] border outline-none transition-all duration-150 ${
                             invalidField === 'name'
                               ? 'bg-white border-[#EF4444] shadow-[0_0_0_3px_rgba(239,68,68,0.12)]'
                               : 'bg-[#F8FAFC] focus:bg-white border-[#CBD5E1] hover:border-[#94A3B8] focus:border-[#0F172A] focus:shadow-[0_0_0_3px_rgba(15,23,42,0.08)]'
@@ -783,7 +783,7 @@ export function LoginPage() {
                       >
                         <label
                           htmlFor="email"
-                          className="block text-[12.5px] font-semibold text-[#1E293B] mb-1.5"
+                          className="block text-[13px] font-semibold text-[#1E293B] mb-1.5"
                         >
                           School email
                         </label>
@@ -801,7 +801,7 @@ export function LoginPage() {
                             }
                           }}
                           placeholder="you@school.edu.gh"
-                          className={`w-full h-[44px] px-3.5 rounded-[8px] text-[14px] text-[#0F172A] placeholder:text-[#94A3B8] border outline-none transition-all duration-150 ${
+                          className={`w-full h-[46px] px-3.5 rounded-[8px] text-[14.5px] text-[#0F172A] placeholder:text-[#94A3B8] border outline-none transition-all duration-150 ${
                             invalidField === 'email'
                               ? 'bg-white border-[#EF4444] shadow-[0_0_0_3px_rgba(239,68,68,0.12)]'
                               : 'bg-[#F8FAFC] focus:bg-white border-[#CBD5E1] hover:border-[#94A3B8] focus:border-[#0F172A] focus:shadow-[0_0_0_3px_rgba(15,23,42,0.08)]'
@@ -814,7 +814,7 @@ export function LoginPage() {
                       {feedback && (
                         <p
                           role="status"
-                          className={`mt-3 text-[12.5px] px-3.5 py-2 rounded-[8px] border font-medium ${
+                          className={`mt-3 text-[13px] px-3.5 py-2 rounded-[8px] border font-medium ${
                             feedback.type === 'error'
                               ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FCA5A5]'
                               : 'bg-[#F8FAFC] text-[#0F172A] border-[#E2E8F0]'
@@ -826,7 +826,7 @@ export function LoginPage() {
 
                       <button
                         type="submit"
-                        className="w-full h-[44px] mt-4 rounded-[8px] bg-[#0F172A] hover:bg-[#1E293B] active:scale-[0.99] text-white text-[14px] font-semibold tracking-[-0.005em] shadow-[0_4px_12px_rgba(15,23,42,0.2)] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/40 focus-visible:ring-offset-2"
+                        className="w-full h-[46px] mt-4 rounded-[8px] bg-[#0F172A] hover:bg-[#1E293B] active:scale-[0.99] text-white text-[14.5px] font-semibold tracking-[-0.005em] shadow-[0_4px_12px_rgba(15,23,42,0.2)] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/40 focus-visible:ring-offset-2"
                       >
                         Continue
                       </button>
@@ -843,7 +843,7 @@ export function LoginPage() {
                         type="button"
                         onClick={() => void handleSocialAuth('google')}
                         disabled={socialBusy !== null}
-                        className="w-full h-[42px] px-3 rounded-[8px] bg-white border border-[#CBD5E1] hover:border-[#94A3B8] hover:bg-[#F8FAFC] active:scale-[0.99] disabled:opacity-60 shadow-sm flex items-center justify-center gap-2 text-[13px] font-semibold text-[#0F172A] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/30"
+                        className="w-full h-[44px] px-3 rounded-[8px] bg-white border border-[#CBD5E1] hover:border-[#94A3B8] hover:bg-[#F8FAFC] active:scale-[0.99] disabled:opacity-60 shadow-sm flex items-center justify-center gap-2 text-[13.5px] font-semibold text-[#0F172A] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/30"
                       >
                         <svg
                           width="16"
@@ -878,7 +878,7 @@ export function LoginPage() {
                         type="button"
                         onClick={() => void handleSocialAuth('apple')}
                         disabled={socialBusy !== null}
-                        className="w-full h-[42px] px-3 rounded-[8px] bg-white border border-[#CBD5E1] hover:border-[#94A3B8] hover:bg-[#F8FAFC] active:scale-[0.99] disabled:opacity-60 shadow-sm flex items-center justify-center gap-2 text-[13px] font-semibold text-[#0F172A] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/30"
+                        className="w-full h-[44px] px-3 rounded-[8px] bg-white border border-[#CBD5E1] hover:border-[#94A3B8] hover:bg-[#F8FAFC] active:scale-[0.99] disabled:opacity-60 shadow-sm flex items-center justify-center gap-2 text-[13.5px] font-semibold text-[#0F172A] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/30"
                       >
                         <svg
                           width="16"
@@ -899,7 +899,7 @@ export function LoginPage() {
                     {feedback && (
                       <p
                         role="status"
-                        className={`mt-3 text-[12.5px] px-3.5 py-2 rounded-[8px] border font-medium ${
+                        className={`mt-3 text-[13px] px-3.5 py-2 rounded-[8px] border font-medium ${
                           feedback.type === 'error'
                             ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FCA5A5]'
                             : 'bg-[#F8FAFC] text-[#0F172A] border-[#E2E8F0]'
@@ -915,10 +915,10 @@ export function LoginPage() {
 
                 {step === 'password' && (
                   <div>
-                    <h1 className="text-[24px] sm:text-[28px] font-bold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
+                    <h1 className="text-[26px] sm:text-[30px] font-bold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
                       Enter portal password
                     </h1>
-                    <p className="mt-1.5 text-[13.5px] leading-[1.4] text-[#64748B]">
+                    <p className="mt-1.5 text-[14px] leading-[1.4] text-[#64748B]">
                       Enter your password or request a reset verification code.
                     </p>
 
@@ -937,7 +937,7 @@ export function LoginPage() {
                         <div className="flex items-center justify-between mb-1.5">
                           <label
                             htmlFor="password"
-                            className="block text-[12.5px] font-semibold text-[#1E293B]"
+                            className="block text-[13px] font-semibold text-[#1E293B]"
                           >
                             Password
                           </label>
@@ -968,7 +968,7 @@ export function LoginPage() {
                               }
                             }}
                             placeholder="Enter password"
-                            className={`w-full h-[44px] pl-3.5 pr-11 rounded-[8px] text-[14px] text-[#0F172A] placeholder:text-[#94A3B8] border outline-none transition-all duration-150 ${
+                            className={`w-full h-[46px] pl-3.5 pr-11 rounded-[8px] text-[14.5px] text-[#0F172A] placeholder:text-[#94A3B8] border outline-none transition-all duration-150 ${
                               invalidField === 'password'
                                 ? 'bg-white border-[#EF4444] shadow-[0_0_0_3px_rgba(239,68,68,0.12)]'
                                 : 'bg-[#F8FAFC] focus:bg-white border-[#CBD5E1] hover:border-[#94A3B8] focus:border-[#0F172A] focus:shadow-[0_0_0_3px_rgba(15,23,42,0.1)]'
@@ -1001,7 +1001,7 @@ export function LoginPage() {
                       {feedback && (
                         <p
                           role="status"
-                          className={`mt-3 text-[12.5px] px-3.5 py-2 rounded-[8px] border font-medium ${
+                          className={`mt-3 text-[13px] px-3.5 py-2 rounded-[8px] border font-medium ${
                             feedback.type === 'error'
                               ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FCA5A5]'
                               : 'bg-[#F8FAFC] text-[#0F172A] border-[#E2E8F0]'
@@ -1014,7 +1014,7 @@ export function LoginPage() {
                       <button
                         type="submit"
                         disabled={busy}
-                        className="w-full h-[44px] mt-4 sm:mt-5 rounded-[8px] bg-[#0F172A] hover:bg-[#1E293B] active:scale-[0.99] disabled:opacity-60 text-white text-[14px] font-semibold tracking-[-0.005em] shadow-[0_4px_12px_rgba(15,23,42,0.2)] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/40 focus-visible:ring-offset-2"
+                        className="w-full h-[46px] mt-4 sm:mt-5 rounded-[8px] bg-[#0F172A] hover:bg-[#1E293B] active:scale-[0.99] disabled:opacity-60 text-white text-[14.5px] font-semibold tracking-[-0.005em] shadow-[0_4px_12px_rgba(15,23,42,0.2)] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/40 focus-visible:ring-offset-2"
                       >
                         {busy ? 'Signing in…' : 'Continue'}
                       </button>
@@ -1028,7 +1028,7 @@ export function LoginPage() {
                             setFeedback(null);
                             setInvalidField(null);
                           }}
-                          className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#64748B] hover:text-[#0F172A] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#64748B] hover:text-[#0F172A] transition-colors cursor-pointer"
                         >
                           <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Back to school email</span>
@@ -1042,10 +1042,10 @@ export function LoginPage() {
 
                 {step === 'code' && (
                   <div>
-                    <h1 className="text-[24px] sm:text-[28px] font-bold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
+                    <h1 className="text-[26px] sm:text-[30px] font-bold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
                       Verify your sign-in
                     </h1>
-                    <p className="mt-1.5 text-[13.5px] leading-[1.5] text-[#64748B]">
+                    <p className="mt-1.5 text-[14px] leading-[1.5] text-[#64748B]">
                       Enter the 6-digit code from your authenticator app for{' '}
                       <span className="font-semibold text-[#0F172A]">
                         {maskEmail(email)}
@@ -1081,7 +1081,7 @@ export function LoginPage() {
                             }
                             onKeyDown={(e) => handleOtpKeyDown(index, e)}
                             onPaste={handleOtpPaste}
-                            className={`w-full h-[50px] sm:h-[56px] rounded-[8px] text-center text-[20px] sm:text-[22px] font-bold tabular-nums text-[#0F172A] border outline-none transition-all duration-150 ${
+                            className={`w-full h-[54px] sm:h-[60px] rounded-[8px] text-center text-[22px] sm:text-[24px] font-bold tabular-nums text-[#0F172A] border outline-none transition-all duration-150 ${
                               invalidField === 'code'
                                 ? 'bg-white border-[#EF4444] shadow-[0_0_0_3px_rgba(239,68,68,0.12)]'
                                 : digit
@@ -1095,7 +1095,7 @@ export function LoginPage() {
                       {feedback && (
                         <p
                           role="status"
-                          className={`mt-3.5 text-[12.5px] px-3.5 py-2 rounded-[8px] border font-medium ${
+                          className={`mt-3.5 text-[13px] px-3.5 py-2 rounded-[8px] border font-medium ${
                             feedback.type === 'error'
                               ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FCA5A5]'
                               : 'bg-[#F8FAFC] text-[#0F172A] border-[#E2E8F0]'
@@ -1108,12 +1108,12 @@ export function LoginPage() {
                       <button
                         type="submit"
                         disabled={busy}
-                        className="w-full h-[44px] mt-6 rounded-[8px] bg-[#0F172A] hover:bg-[#1E293B] active:scale-[0.99] disabled:opacity-60 text-white text-[14px] font-semibold tracking-[-0.005em] shadow-[0_4px_12px_rgba(15,23,42,0.2)] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/40 focus-visible:ring-offset-2"
+                        className="w-full h-[46px] mt-6 rounded-[8px] bg-[#0F172A] hover:bg-[#1E293B] active:scale-[0.99] disabled:opacity-60 text-white text-[14.5px] font-semibold tracking-[-0.005em] shadow-[0_4px_12px_rgba(15,23,42,0.2)] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/40 focus-visible:ring-offset-2"
                       >
                         {busy ? 'Verifying…' : 'Verify & Sign In'}
                       </button>
 
-                      <div className="mt-4 flex items-center justify-between text-[12.5px]">
+                      <div className="mt-4 flex items-center justify-between text-[13px]">
                         <button
                           type="button"
                           onClick={() => {
@@ -1153,7 +1153,7 @@ export function LoginPage() {
           </div>
 
           {/* Minimal Institutional Footer */}
-          <footer className="pt-2 text-[11.5px] text-[#64748B] font-medium shrink-0">
+          <footer className="pt-2 text-[12px] text-[#64748B] font-medium shrink-0">
             <span>© {new Date().getFullYear()} EduTrack</span>
           </footer>
         </div>
@@ -1191,7 +1191,7 @@ export function LoginPage() {
 
             {forgotSent ? (
               <div className="mt-4 space-y-4">
-                <p className="text-[13.5px] leading-[1.5] text-[#475569]">
+                <p className="text-[14px] leading-[1.5] text-[#475569]">
                   If that address is registered, a secure password reset link has been sent to{' '}
                   <span className="font-semibold text-[#0F172A]">
                     {maskEmail(forgotEmail || email)}
@@ -1201,7 +1201,7 @@ export function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowForgotPassword(false)}
-                  className="w-full h-[42px] rounded-[8px] bg-[#0F172A] hover:bg-[#1E293B] text-white text-[13.5px] font-semibold transition-colors cursor-pointer shadow-sm"
+                  className="w-full h-[44px] rounded-[8px] bg-[#0F172A] hover:bg-[#1E293B] text-white text-[14px] font-semibold transition-colors cursor-pointer shadow-sm"
                 >
                   Return to sign in
                 </button>
@@ -1211,7 +1211,7 @@ export function LoginPage() {
                 onSubmit={(e) => void handleForgotSubmit(e)}
                 className="mt-4 space-y-4"
               >
-                <p className="text-[13.5px] leading-[1.5] text-[#475569]">
+                <p className="text-[14px] leading-[1.5] text-[#475569]">
                   Enter your school email address below and we will send you a secure reset link.
                 </p>
                 <div>
@@ -1228,21 +1228,21 @@ export function LoginPage() {
                     value={forgotEmail}
                     onChange={(e) => setForgotEmail(e.target.value)}
                     placeholder="you@school.edu.gh"
-                    className="w-full h-[42px] px-3.5 rounded-[8px] text-[13.5px] text-[#0F172A] border border-[#CBD5E1] focus:border-[#0F172A] focus:shadow-[0_0_0_3px_rgba(15,23,42,0.08)] outline-none bg-[#F8FAFC] focus:bg-white transition-all"
+                    className="w-full h-[44px] px-3.5 rounded-[8px] text-[14px] text-[#0F172A] border border-[#CBD5E1] focus:border-[#0F172A] focus:shadow-[0_0_0_3px_rgba(15,23,42,0.08)] outline-none bg-[#F8FAFC] focus:bg-white transition-all"
                   />
                 </div>
                 <div className="flex items-center gap-2.5 pt-2">
                   <button
                     type="button"
                     onClick={() => setShowForgotPassword(false)}
-                    className="flex-1 h-[42px] rounded-[8px] bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] text-[13.5px] font-semibold transition-colors cursor-pointer"
+                    className="flex-1 h-[44px] rounded-[8px] bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] text-[14px] font-semibold transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={forgotBusy}
-                    className="flex-1 h-[42px] rounded-[8px] bg-[#0F172A] hover:bg-[#1E293B] disabled:opacity-60 text-white text-[13.5px] font-semibold transition-colors cursor-pointer shadow-sm"
+                    className="flex-1 h-[44px] rounded-[8px] bg-[#0F172A] hover:bg-[#1E293B] disabled:opacity-60 text-white text-[14px] font-semibold transition-colors cursor-pointer shadow-sm"
                   >
                     {forgotBusy ? 'Sending…' : 'Send reset link'}
                   </button>
@@ -1284,7 +1284,7 @@ export function LoginPage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="mt-3 text-[13.5px] leading-[1.6] text-[#475569]">
+            <p className="mt-3 text-[14px] leading-[1.6] text-[#475569]">
               {legalDoc === 'terms'
                 ? 'All staff agree to safeguard institutional credentials, respect student data privacy, and use EduTrack strictly for authorised school administration purposes.'
                 : 'EduTrack safeguards school and student records with role-based access controls, audit logging, and encryption in transit and at rest. Verification codes are used strictly for secure authentication.'}
@@ -1292,7 +1292,7 @@ export function LoginPage() {
             <button
               type="button"
               onClick={() => setLegalDoc(null)}
-              className="w-full h-[42px] mt-5 rounded-[8px] bg-[#0F172A] hover:bg-[#1E293B] text-white text-[13.5px] font-semibold transition-colors cursor-pointer shadow-sm"
+              className="w-full h-[44px] mt-5 rounded-[8px] bg-[#0F172A] hover:bg-[#1E293B] text-white text-[14px] font-semibold transition-colors cursor-pointer shadow-sm"
             >
               Close
             </button>
