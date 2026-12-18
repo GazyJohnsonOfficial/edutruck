@@ -5,7 +5,11 @@ import type {
   KeyboardEvent,
 } from 'react';
 import { ArrowLeft, Check, Eye, EyeOff, X } from 'lucide-react';
-import { getSupabase } from '@edutrack/api-client';
+import {
+  fetchSchoolLoginBranding,
+  getSupabase,
+  type SchoolLoginBranding,
+} from '@edutrack/api-client';
 import { useNavigate } from 'react-router';
 import {
   CAMPUS_SLIDES,
@@ -99,6 +103,12 @@ export function LoginPage() {
   const [mfaChallengeId, setMfaChallengeId] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [socialBusy, setSocialBusy] = useState<'google' | 'apple' | null>(null);
+  const [branding, setBranding] = useState<SchoolLoginBranding>({
+    name: 'EduTrack',
+    initials: 'ET',
+    logoUrl: null,
+  });
+  const [logoFailed, setLogoFailed] = useState(false);
 
   const [invalidField, setInvalidField] = useState<ValidationField>(null);
   const [shakingField, setShakingField] = useState<ValidationField>(null);
@@ -150,6 +160,18 @@ export function LoginPage() {
       // Ignore storage quota or privacy mode errors
     }
   }, [rememberDevice, name, email]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchSchoolLoginBranding()
+      .then((b) => {
+        if (!cancelled && b) setBranding(b);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -600,52 +622,6 @@ export function LoginPage() {
       {/* Right Column: High-End Pure White Academic Authentication Panel */}
       <section className="h-full overflow-y-auto flex flex-col bg-white px-6 sm:px-10 md:px-12 lg:px-10 xl:px-12 py-6 sm:py-8">
         <div className="w-full max-w-[520px] mx-auto flex-1 flex flex-col min-h-0">
-          {/* Institutional Header */}
-          <header className="flex items-center justify-between gap-3 pb-3 shrink-0 border-b border-[#F1F5F9]">
-            <div className="flex items-center gap-3 min-w-0">
-              <div
-                className="w-9 h-9 rounded-[8px] bg-[#0F172A] flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(15,23,42,0.18)]"
-                aria-hidden="true"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <path
-                    d="M4 19V7.5L12 4L20 7.5V19"
-                    stroke="#FFFFFF"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M8.5 19V11.5C8.5 9.84 10.07 8.5 12 8.5C13.93 8.5 15.5 9.84 15.5 11.5V19"
-                    stroke="#38BDF8"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M3 19H21"
-                    stroke="#FFFFFF"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </div>
-              <div className="min-w-0">
-                <p className="text-[15.5px] font-bold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
-                  EduTrack
-                </p>
-                <p className="text-[12px] text-[#64748B] font-medium leading-tight mt-0.5 truncate">
-                  Staff Portal
-                </p>
-              </div>
-            </div>
-          </header>
-
           {/* Main Form Stack */}
           <div className="w-full pt-10 sm:pt-14 pb-8">
             {authSuccess ? (
@@ -728,40 +704,31 @@ export function LoginPage() {
               </div>
             ) : (
               <div>
-                {/* Centered brand mark above the sign-in prompt */}
-                <div className="flex justify-center mb-7">
+                {/* Centered institution branding above the sign-in prompt */}
+                <div className="flex flex-col items-center mb-8">
                   <div
-                    className="w-[68px] h-[68px] rounded-[16px] bg-[#0F172A] flex items-center justify-center shadow-[0_8px_24px_rgba(15,23,42,0.22)]"
+                    className="w-[72px] h-[72px] rounded-[18px] bg-[#0F172A] flex items-center justify-center overflow-hidden shadow-[0_10px_28px_rgba(15,23,42,0.24)]"
                     aria-hidden="true"
                   >
-                    <svg
-                      width="34"
-                      height="34"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      xmlns="http://www.w3.org/2000/svg"
-                    >
-                      <path
-                        d="M4 19V7.5L12 4L20 7.5V19"
-                        stroke="#FFFFFF"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
+                    {branding.logoUrl && !logoFailed ? (
+                      <img
+                        src={branding.logoUrl}
+                        alt=""
+                        className="w-full h-full object-cover"
+                        onError={() => setLogoFailed(true)}
                       />
-                      <path
-                        d="M8.5 19V11.5C8.5 9.84 10.07 8.5 12 8.5C13.93 8.5 15.5 9.84 15.5 11.5V19"
-                        stroke="#38BDF8"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                      />
-                      <path
-                        d="M3 19H21"
-                        stroke="#FFFFFF"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                      />
-                    </svg>
+                    ) : (
+                      <span className="font-editorial text-[30px] font-semibold text-white tracking-[0.02em]">
+                        {branding.initials}
+                      </span>
+                    )}
                   </div>
+                  <p className="mt-3.5 text-[17px] font-bold tracking-[-0.02em] text-[#0F172A] text-center leading-tight">
+                    {branding.name}
+                  </p>
+                  <p className="mt-1 text-[12.5px] font-medium text-[#64748B] text-center">
+                    Staff Portal
+                  </p>
                 </div>
 
                 {step === 'account' && (
