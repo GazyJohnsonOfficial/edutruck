@@ -514,7 +514,7 @@ export function BroadsheetsView({
     const slugClass = selectedClassName.toLowerCase().replace(/\s+/g, '-');
     const slugMode =
       mode === 'class' ? 'class-broadsheet' : `${selectedSubject.toLowerCase().replace(/\s+/g, '-')}-broadsheet`;
-    a.download = `scholaris-${slugMode}-${slugClass}.xls`;
+    a.download = `edutrack-${slugMode}-${slugClass}.xls`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -584,7 +584,7 @@ export function BroadsheetsView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `scholaris-${mode}-broadsheet.csv`;
+    a.download = `edutrack-${mode}-broadsheet.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

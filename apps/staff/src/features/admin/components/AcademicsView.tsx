@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   Archive,
   BellRing,
-  Calendar,
   Check,
   CheckCircle2,
   ClipboardCheck,
@@ -103,6 +102,7 @@ interface AcademicsViewProps {
   onPublishAllClasses: () => void;
   onResolveAttendanceCorrection: (id: string, approve: boolean) => void;
   onMarkRegisterVerified: (registerId: string) => void;
+  onRemindRegister?: ((registerId: string) => void) | undefined;
   onSaveClassRegister: (
     registerId: string,
     counts: { present: number; late: number; absent: number },
@@ -184,6 +184,7 @@ export function AcademicsView({
   onPublishAllClasses,
   onResolveAttendanceCorrection,
   onMarkRegisterVerified,
+  onRemindRegister,
   onSaveClassRegister,
   onToggleAbsenceFollowUp,
   onUpdateAttendanceRules,
@@ -228,13 +229,13 @@ export function AcademicsView({
     const startYear = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
     return `${startYear}/${startYear + 1}`;
   });
-  const [newTermName, setNewTermName] = useState('Term 3 (Trinity)');
+  const [newTermName, setNewTermName] = useState(() => `Term ${terms.length + 1}`);
   const [newTermStart, setNewTermStart] = useState(todayIso);
   const [newTermEnd, setNewTermEnd] = useState(() => isoInDays(90));
 
   // New class state
   const [newClassName, setNewClassName] = useState('');
-  const [newClassLevel, setNewClassLevel] = useState('Grade 7');
+  const [newClassLevel, setNewClassLevel] = useState(() => classes.find((c) => c.level)?.level ?? '');
   const [newClassStream, setNewClassStream] = useState('');
   const [newClassTeacher, setNewClassTeacher] = useState('');
   const [newClassCap, setNewClassCap] = useState('35');
@@ -294,6 +295,7 @@ export function AcademicsView({
 
   // Report card preview
   const [previewStudentId, setPreviewStudentId] = useState(students[0]?.id ?? '');
+  const currentTermName = terms.find((t) => t.isCurrent)?.name ?? terms[terms.length - 1]?.name ?? 'Current Term';
   const [nextTermDate, setNextTermDate] = useState(() => {
     const current = terms.find((t) => t.isCurrent) ?? terms[terms.length - 1];
     const end = current?.endDate ? new Date(current.endDate) : null;
@@ -1953,7 +1955,7 @@ export function AcademicsView({
                 type="button"
                 onClick={() => {
                   window.print();
-                  onToast('Opened print view for Term 1 report cards');
+                  onToast(`Opened print view for ${currentTermName} report cards`);
                 }}
                 className="px-3.5 py-2 rounded-full bg-[#F4F5F8] text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
@@ -1983,7 +1985,7 @@ export function AcademicsView({
               <div>
                 <h2 className="text-[16px] font-semibold text-[#111827]">Report Card Preview</h2>
                 <p className="text-[12px] text-[#6B7280]">
-                  {settings.schoolName} · Term 1 · {settings.docFooterText}
+                  {settings.schoolName} · {currentTermName} · {settings.docFooterText}
                 </p>
               </div>
               <select
@@ -2081,11 +2083,15 @@ export function AcademicsView({
                         <span className="text-[12px] text-[#374151]">
                           P: {r.present} · L: {r.late} · A: {r.absent}
                         </span>
+                      ) : r.verified ? (
+                        <span className="px-2.5 py-1 rounded-full bg-[#ECFDF5] text-[#059669] text-[11.5px] font-medium">
+                          Offline register verified
+                        </span>
                       ) : (
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => onToast(`Sent register reminder to ${r.teacher}`)}
+                            onClick={() => (onRemindRegister ? onRemindRegister(r.id) : undefined)}
                             className="px-3 py-1 rounded-full bg-[#FFF1F2] text-[#E11D48] text-[11.5px] font-medium cursor-pointer"
                           >
                             Missing · Remind
@@ -2170,42 +2176,11 @@ export function AcademicsView({
             </section>
           </div>
 
-          {/* Class Attendance Calendar, Absence Follow-up Tracker & Staff Attendance Summary (§8) */}
+          {/* Absence Follow-up Tracker & Staff Attendance Summary (§8) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <section className="lg:col-span-5 bg-white rounded-[22px] p-5 sm:p-6 border border-[#E8EAF0]/90 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-[15px] font-semibold text-[#111827] flex items-center gap-1.5">
-                  <Calendar className="w-4 h-4 text-[#6C47FF]" />
-                  Class Attendance Calendar (Last 10 Days)
-                </h3>
-              </div>
-              <div className="space-y-2 text-[12px] tabular-nums">
-                {registers.map((r) => (
-                  <div
-                    key={`cal-${r.id}`}
-                    className="p-2.5 rounded-[12px] bg-[#F4F5F8] flex items-center justify-between gap-2"
-                  >
-                    <span className="font-semibold text-[#111827] w-20">{r.className}</span>
-                    <div className="flex items-center gap-1">
-                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((d) => {
-                        const isMissed = d === 10 && r.status === 'Pending';
-                        return (
-                          <span
-                            key={d}
-                            title={`Day ${d}: ${isMissed ? 'Pending' : 'Submitted'}`}
-                            className={`w-4 h-4 rounded-[4px] ${
-                              isMissed ? 'bg-[#FB7185]' : 'bg-[#10B981]'
-                            }`}
-                          />
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
 
-            <section className="lg:col-span-4 bg-white rounded-[22px] p-5 sm:p-6 border border-[#E8EAF0]/90 space-y-3">
+
+            <section className="lg:col-span-6 bg-white rounded-[22px] p-5 sm:p-6 border border-[#E8EAF0]/90 space-y-3">
               <h3 className="text-[15px] font-semibold text-[#111827]">
                 Absence Follow-Up Tracker ({absenceFollowUps.filter((f) => !f.followedUp).length} Open)
               </h3>
@@ -2237,7 +2212,7 @@ export function AcademicsView({
               </div>
             </section>
 
-            <section className="lg:col-span-3 bg-white rounded-[22px] p-5 sm:p-6 border border-[#E8EAF0]/90 space-y-3">
+            <section className="lg:col-span-6 bg-white rounded-[22px] p-5 sm:p-6 border border-[#E8EAF0]/90 space-y-3">
               <h3 className="text-[15px] font-semibold text-[#111827] flex items-center gap-1.5">
                 <UserCheck className="w-4 h-4 text-[#6C47FF]" />
                 Staff Attendance (HR View)

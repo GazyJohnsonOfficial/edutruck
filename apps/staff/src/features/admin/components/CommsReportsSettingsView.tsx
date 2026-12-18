@@ -9,7 +9,6 @@ import {
   DollarSign,
   Download,
   Lock,
-  Mail,
   MessageSquare,
   Paperclip,
   Printer,
@@ -133,13 +132,9 @@ export function CommsReportsView({
   const [channel, setChannel] = useState<NoticeItem['channel']>('In-App & SMS');
   const [scheduleTime, setScheduleTime] = useState('');
   const [attachmentName, setAttachmentName] = useState('');
-  const [body, setBody] = useState(
-    'Dear {{guardian_name}}, Term 1 ends on Dec 18. Please check the parent app for updates.'
-  );
+  const [body, setBody] = useState('');
   const [emergencyModalOpen, setEmergencyModalOpen] = useState(false);
-  const [emergencyBody, setEmergencyBody] = useState(
-    'URGENT SCHOOL SAFETY NOTICE: Early campus dismissal today at 1:30 PM. Authorized collectors must present ID.'
-  );
+  const [emergencyBody, setEmergencyBody] = useState('');
 
   // Inbox internal notes drafts
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
@@ -164,7 +159,7 @@ export function CommsReportsView({
   const templates = [
     {
       name: 'Report Card Published',
-      text: 'Hello {{guardian_name}}, {{student_name}} Term 1 report card is now available in the parent app.',
+      text: 'Hello {{guardian_name}}, the {{student_name}} report card is now available in the parent app.',
     },
     {
       name: 'Fee Balance Reminder',
@@ -1501,7 +1496,6 @@ export function SchoolSettingsView({
   >('parent');
   const [newReason, setNewReason] = useState('');
   const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
-  const [testedIntegrations, setTestedIntegrations] = useState<Record<string, string>>({});
   const [thresholdDrafts, setThresholdDrafts] = useState<Record<string, string>>({});
   const [thresholdReason, setThresholdReason] = useState<Record<string, string>>({});
 
@@ -2356,39 +2350,34 @@ export function SchoolSettingsView({
         {/* 7. INTEGRATIONS STATUS */}
         {activeGroup === 'integrations' && (
           <div className="space-y-3">
-            {[
-              { name: "SMS Gateway (Hubtel / Africa's Talking)", status: 'Connected' },
-              { name: 'Transactional Email Provider', status: 'Connected' },
-              { name: 'Payment Reconciliation Webhook', status: 'Connected (Read-Only)' },
-              { name: 'Gate Visitor & Early Release Module', status: 'Connected' },
-            ].map((int) => (
-              <div
-                key={int.name}
-                className="p-3.5 rounded-[14px] border border-[#ECEEF2] flex items-center justify-between gap-3"
-              >
-                <div>
-                  <p className="text-[13px] font-semibold text-[#111827]">{int.name}</p>
-                  <p className="text-[11.5px] text-[#059669] inline-flex items-center gap-1 mt-0.5">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    {int.status} · Credentials masked
-                    {testedIntegrations[int.name]
-                      ? ` · Verified ${testedIntegrations[int.name]}`
-                      : ''}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTestedIntegrations((prev) => ({ ...prev, [int.name]: 'Just now (200 OK)' }));
-                    onToast(`Connection test passed for ${int.name}`);
-                  }}
-                  className="px-3.5 py-1.5 rounded-full bg-[#F4F5F8] hover:bg-[#EAECEF] text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer"
+            {(settings.integrations ?? []).map((int) => {
+              const connected = /connected|active|ok/i.test(int.status);
+              return (
+                <div
+                  key={int.key}
+                  className="p-3.5 rounded-[14px] border border-[#ECEEF2] flex items-center justify-between gap-3"
                 >
-                  <Mail className="w-3.5 h-3.5" />
-                  Test Connection
-                </button>
-              </div>
-            ))}
+                  <div>
+                    <p className="text-[13px] font-semibold text-[#111827]">{int.name}</p>
+                    <p className={`text-[11.5px] inline-flex items-center gap-1 mt-0.5 ${connected ? 'text-[#059669]' : 'text-[#B45309]'}`}>
+                      {connected ? (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      ) : (
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                      )}
+                      {int.provider ? `${int.provider} · ` : ''}
+                      {int.status}
+                      {int.lastTest ? ` · Last test ${int.lastTest}` : ''}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+            {(settings.integrations ?? []).length === 0 && (
+              <p className="text-[12.5px] text-[#6B7280]">
+                No integrations configured yet. Provider credentials are managed by the platform team.
+              </p>
+            )}
           </div>
         )}
 

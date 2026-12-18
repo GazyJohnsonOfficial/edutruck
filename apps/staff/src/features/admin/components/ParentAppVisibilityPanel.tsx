@@ -343,10 +343,10 @@ export function ParentAppVisibilityPanel({
               {/* Term Academic Summary (Always visible, Position conditionally visible) */}
               <div className="p-3 rounded-[14px] bg-white border border-[#ECEEF2]">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium text-[#6B7280]">Term 1 Academic Summary</span>
+                  <span className="text-[11px] font-medium text-[#6B7280]">Academic Summary</span>
                   {draft.parentSeesPositions ? (
                     <span className="px-2 py-0.5 rounded-full bg-[#F1EFFD] text-[#5B3DF5] text-[10.5px] font-semibold tabular-nums">
-                      Rank: {previewStudent?.classPosition || '2nd of 34'}
+                      Rank: {previewStudent?.classPosition || '—'}
                     </span>
                   ) : (
                     <span className="px-2 py-0.5 rounded-full bg-[#F4F5F8] text-[#9CA3AF] text-[10px] inline-flex items-center gap-1">
@@ -358,7 +358,7 @@ export function ParentAppVisibilityPanel({
                 <p className="mt-1 text-[20px] font-semibold text-[#111827] tabular-nums">
                   {previewStudent && previewStudent.termAverage > 0
                     ? `${previewStudent.termAverage}%`
-                    : '88.4%'}
+                    : '—'}
                 </p>
               </div>
 
@@ -371,10 +371,10 @@ export function ParentAppVisibilityPanel({
                 {draft.parentSeesAttendance ? (
                   <div className="mt-1 flex items-baseline justify-between tabular-nums">
                     <span className="text-[15px] font-semibold text-[#059669]">
-                      {previewStudent?.attendanceRate ?? 97.5}%
+                      {previewStudent ? `${previewStudent.attendanceRate}%` : '—'}
                     </span>
                     <span className="text-[11px] text-[#6B7280]">
-                      {previewStudent?.presentDays ?? 58} Present · {previewStudent?.lateDays ?? 1} Late
+                      {previewStudent ? `${previewStudent.presentDays} Present · ${previewStudent.lateDays} Late` : '—'}
                     </span>
                   </div>
                 ) : (
@@ -401,8 +401,8 @@ export function ParentAppVisibilityPanel({
                       {previewBalance === 0 ? 'Cleared' : `${formatCurrency(previewBalance)} due`}
                     </span>
                     <span className="text-[11px] text-[#6B7280]">
-                      Paid {formatCurrency(previewStudent?.feePaid ?? 2400)} /{' '}
-                      {formatCurrency(previewStudent?.feeBilled ?? 2400)}
+                      Paid {formatCurrency(previewStudent?.feePaid ?? 0)} /{' '}
+                      {formatCurrency(previewStudent?.feeBilled ?? 0)}
                     </span>
                   </div>
                 ) : (
@@ -423,8 +423,7 @@ export function ParentAppVisibilityPanel({
                 </div>
                 {draft.parentSeesRemarks ? (
                   <p className="mt-1 text-[11.5px] text-[#374151] leading-relaxed">
-                    {previewStudent?.notes?.[0]?.content ??
-                      'Commendable diligence and positive conduct in class activities.'}
+                    {previewStudent?.notes?.[0]?.content ?? 'No remarks recorded.'}
                   </p>
                 ) : (
                   <p className="mt-1 text-[11px] text-[#9CA3AF] italic flex items-center gap-1">

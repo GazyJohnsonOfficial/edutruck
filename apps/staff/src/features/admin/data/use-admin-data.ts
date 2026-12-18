@@ -388,6 +388,7 @@ function mapRegister(r: AdminFeedRow): AttendanceRegisterRow {
     absent: num(r.absent),
     markedAt: str(r.markedAt, 'Not submitted'),
     status: str(r.status) === 'Marked' ? 'Marked' : 'Pending',
+    ...(r.verified ? { verified: true } : {}),
   };
 }
 
@@ -658,6 +659,13 @@ function mapSettings(r: AdminSettingsFeedRow): SchoolSettingsState {
     receiptTemplateHeader: str(s.receiptTemplateHeader),
     letterTemplateFooter: str(s.letterTemplateFooter),
     retentionYears: num(s.retentionYears, 7),
+    integrations: ((s.integrations as AdminFeedRow[] | undefined) ?? []).map((i) => ({
+      key: str(i.key),
+      name: str(i.name),
+      provider: str(i.provider),
+      status: str(i.status, 'Not configured'),
+      lastTest: str(i.lastTest),
+    })),
   };
 }
 

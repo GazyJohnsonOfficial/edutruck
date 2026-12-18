@@ -32,7 +32,8 @@ import {
 import { AttendanceChart } from './AttendanceChart';
 
 interface DashboardViewProps {
-  periodScope: 'Today' | 'This Week' | 'Term 1';
+  periodScope: string;
+  currentTermName?: string | undefined;
   students: StudentRecord[];
   classes: SchoolClass[];
   staff: StaffMember[];
@@ -101,6 +102,7 @@ const MODULE_TEXT_TONE: Record<string, string> = {
 
 export function DashboardView({
   periodScope,
+  currentTermName,
   students,
   classes,
   staff,
@@ -158,12 +160,14 @@ export function DashboardView({
   const totalMarked = Math.max(1, presentTotal + lateTotal + absentTotal);
 
   const baseAttendance = ((presentTotal + lateTotal) / totalMarked) * 100;
+  const avgTrend = (pts: { attendancePct: number }[]) =>
+    pts.length ? pts.reduce((a, p) => a + p.attendancePct, 0) / pts.length : null;
   const displayAttendance =
     periodScope === 'Today'
       ? baseAttendance.toFixed(1)
       : periodScope === 'This Week'
-      ? '95.4'
-      : '94.2';
+      ? (avgTrend(trendData['1W']) ?? baseAttendance).toFixed(1)
+      : (avgTrend(trendData.Term) ?? baseAttendance).toFixed(1);
 
   const missingRegisters = registers.filter((r) => r.status === 'Pending');
   const markedRegistersCount = registers.filter((r) => r.status === 'Marked').length;
@@ -355,7 +359,7 @@ export function DashboardView({
 
     rows.push({
       id: 'task-closing-gate',
-      title: 'Term 1 Closing Verification Checklist',
+      title: `${currentTermName ?? 'Current Term'} Closing Verification Checklist`,
       subtitle: `${pendingMarksApproval} marks & ${missingRegisters.length} registers blocking lock`,
       type: 'Closing',
       age: 'Today',
@@ -749,7 +753,7 @@ export function DashboardView({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[13.5px] font-semibold text-[#0F172A]">
-                        Term 1 Marks Scored
+                        {currentTermName ?? 'Term'} Marks Scored
                       </span>
                       <span className="text-[11.5px] font-medium text-[#B45309] whitespace-nowrap">
                         {marksPct === 100 ? 'Complete' : 'In progress'}

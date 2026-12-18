@@ -225,6 +225,7 @@ export interface AttendanceRegisterRow {
   absent: number;
   markedAt: string;
   status: 'Marked' | 'Pending';
+  verified?: boolean;
 }
 
 export interface AttendanceCorrectionItem {
@@ -445,6 +446,15 @@ export interface SchoolSettingsState {
   receiptTemplateHeader: string;
   letterTemplateFooter: string;
   retentionYears: number;
+  integrations?: IntegrationStatus[];
+}
+
+export interface IntegrationStatus {
+  key: string;
+  name: string;
+  provider: string;
+  status: string;
+  lastTest: string;
 }
 
 export interface DataActivityRecord {
@@ -455,6 +465,31 @@ export interface DataActivityRecord {
   timestamp: string;
   rowCount: number;
   status: 'Completed' | 'Undone';
+}
+
+export interface StudentAcademicsSubject {
+  subjectName: string;
+  averagePct: number;
+  assessmentCount: number;
+  grade: string | null;
+  remark: string | null;
+  assessments: { name: string; scoreText: string; maxText: string; pct: number }[];
+}
+
+export interface StudentAcademicsTerm {
+  id: string;
+  name: string;
+  startsOn: string;
+  locked: boolean;
+  averagePct: number;
+  reportStatus: string;
+  subjects: StudentAcademicsSubject[];
+}
+
+export interface StudentAttendanceDay {
+  date: string;
+  dow: string;
+  status: 'present' | 'absent' | 'late' | 'excused' | '';
 }
 
 export interface AttendanceTrendPoint {

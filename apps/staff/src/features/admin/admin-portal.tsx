@@ -54,6 +54,7 @@ import {
   adminMergeStudents,
   adminRecordAttendance,
   adminReactivateUser,
+  adminReviewMarkSheet,
   adminRejectAttendanceCorrection,
   adminRejectCorrection,
   adminRejectGuardianLink,
@@ -65,6 +66,8 @@ import {
   adminReturnMarkSheet,
   adminRollbackImport,
   adminSendMarksReminder,
+  adminSendPasswordReset,
+  adminSendRegisterReminder,
   adminSetClassArchived,
   adminSetCollectorActive,
   adminSetFeeClearance,
@@ -74,7 +77,10 @@ import {
   adminSetMessageStatus,
   adminSetParentAccountStatus,
   adminSetRolePermission,
+  adminVerifyRegister,
   adminSignoutEverywhere,
+  adminStudentAcademics,
+  adminStudentAttendanceDays,
   adminStudentGuardians,
   adminStudentNumbering,
   adminSuspendStudent,
@@ -222,7 +228,7 @@ export function AdminPortal() {
 
   const [activeTab, setActiveTab] = useState<SchoolNavTab>('Dashboard');
   const [subSectionHint, setSubSectionHint] = useState<string | undefined>(undefined);
-  const [periodScope, setPeriodScope] = useState<'Today' | 'This Week' | 'Term 1'>('Today');
+  const [periodScope, setPeriodScope] = useState<string>('Today');
   const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const periodRef = useRef<HTMLDivElement>(null);
@@ -1262,7 +1268,7 @@ export function AdminPortal() {
 
               {periodMenuOpen && (
                 <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-40 bg-white rounded-xl border border-[#E4E7EC] shadow-lg p-1 z-30">
-                  {(['Today', 'This Week', 'Term 1'] as const).map((opt) => (
+                  {(['Today', 'This Week', currentTerm?.name ?? 'This Term'] as const).map((opt) => (
                     <button
                       key={opt}
                       type="button"
@@ -1304,6 +1310,7 @@ export function AdminPortal() {
           {activeTab === 'Dashboard' && (
             <DashboardView
               periodScope={periodScope}
+              currentTermName={currentTerm?.name}
               students={students}
               classes={classes}
               staff={staff}
@@ -1367,6 +1374,15 @@ export function AdminPortal() {
               onMergeDuplicate={handleMergeDuplicate}
               onRenewDocument={handleRenewDocument}
               onRequestDocReupload={handleRequestDocReupload}
+              fetchStudentAcademics={async (studentId) => {
+                if (!schoolId) return [];
+                const res = await adminStudentAcademics(schoolId, studentId);
+                return res.terms ?? [];
+              }}
+              fetchStudentAttendance={async (studentId) => {
+                if (!schoolId) return [];
+                return adminStudentAttendanceDays(schoolId, studentId, 20);
+              }}
               onBulkSendNotice={(studentIds) => {
                 audit('Comms', 'Prepared Bulk Notice', `Notice prepared for ${studentIds.length} student(s)`);
                 handleNavigate('Comms', 'compose');
@@ -1640,8 +1656,13 @@ export function AdminPortal() {
               }}
               onReviewMarks={(id) => {
                 const sub = marksSubmissions.find((m) => m.id === id);
-                audit('Marks', 'Marked Submission Reviewed', `${sub?.className} ${sub?.subject}`);
-                setToastMessage(`Marked ${sub?.className} ${sub?.subject} as Reviewed`);
+                if (!schoolId) return;
+                void call(adminReviewMarkSheet(schoolId, id)).then((ok) => {
+                  if (ok) {
+                    audit('Marks', 'Marked Submission Reviewed', `${sub?.className} ${sub?.subject}`);
+                    setToastMessage(`Marked ${sub?.className} ${sub?.subject} as Reviewed`);
+                  }
+                });
               }}
               onApproveMarks={handleApproveMarks}
               onBatchApproveMarks={(ids) => {
@@ -1769,8 +1790,31 @@ export function AdminPortal() {
               onResolveAttendanceCorrection={handleResolveAttendanceCorrection}
               onMarkRegisterVerified={(registerId) => {
                 const reg = registers.find((r) => r.id === registerId);
-                audit('Academics', 'Verified Offline Register', `Confirmed register received for ${reg?.className ?? registerId}`);
-                setToastMessage(`Confirmed attendance register for ${reg?.className ?? 'class'}`);
+                const classId = registerId.startsWith('reg-') ? registerId.slice(4) : null;
+                if (!schoolId || !classId) {
+                  setToastMessage('Could not resolve the class for this register.');
+                  return;
+                }
+                void call(adminVerifyRegister(schoolId, classId)).then((ok) => {
+                  if (ok) {
+                    audit('Academics', 'Verified Offline Register', `Confirmed register received for ${reg?.className ?? registerId}`);
+                    setToastMessage(`Confirmed attendance register for ${reg?.className ?? 'class'}`);
+                  }
+                });
+              }}
+              onRemindRegister={(registerId) => {
+                const reg = registers.find((r) => r.id === registerId);
+                const classId = registerId.startsWith('reg-') ? registerId.slice(4) : null;
+                if (!schoolId || !classId) {
+                  setToastMessage('Could not resolve the class for this register.');
+                  return;
+                }
+                void call(adminSendRegisterReminder(schoolId, classId)).then((ok) => {
+                  if (ok) {
+                    audit('Academics', 'Sent Register Reminder', `Reminded ${reg?.teacher ?? 'class teacher'} for ${reg?.className ?? registerId}`);
+                    setToastMessage(`Register reminder sent to ${reg?.teacher ?? 'class teacher'}`);
+                  }
+                });
               }}
               onSaveClassRegister={(registerId, counts, note, entries) => {
                 const reg = registers.find((r) => r.id === registerId);
@@ -2000,6 +2044,22 @@ export function AdminPortal() {
                     if (ok) {
                       audit('Users & Roles', 'Reset MFA', `Reset MFA for ${target?.name} after identity check`, true);
                       setToastMessage(`MFA reset for ${target?.name}; re-enrollment required on sign-in`);
+                    }
+                  },
+                );
+              }}
+              onResetUserPassword={(id) => {
+                const target = users.find((u) => u.id === id);
+                if (!schoolId) return;
+                requestMfa(
+                  'Send Password Reset',
+                  'users.manage',
+                  `Send a password reset link to ${target?.name ?? id} (${target?.email ?? ''}).`,
+                  async () => {
+                    const ok = await call(adminSendPasswordReset(schoolId, id));
+                    if (ok) {
+                      audit('Users & Roles', 'Sent Password Reset', `${target?.name} (${target?.email})`, true);
+                      setToastMessage(`Password reset link sent to ${target?.email ?? target?.name}`);
                     }
                   },
                 );

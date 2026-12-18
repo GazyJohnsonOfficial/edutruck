@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment -- verbatim reference port, see below */
 // @ts-nocheck - verbatim port of reference admin UI (was compiled without strict mode)
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
@@ -26,6 +26,8 @@ import {
   type GuardianRecord,
   type LinkVerificationItem,
   type SchoolClass,
+  type StudentAcademicsTerm,
+  type StudentAttendanceDay,
   type StudentDocument,
   type StudentRecord,
   type StudentStatus,
@@ -57,6 +59,8 @@ interface StudentsViewProps {
   onMergeDuplicate: (keepId: string, removeId: string) => void;
   onRenewDocument: (studentId: string, docId: string) => void;
   onRequestDocReupload: (studentName: string, docTitle: string) => void;
+  fetchStudentAcademics?: ((studentId: string) => Promise<StudentAcademicsTerm[]>) | undefined;
+  fetchStudentAttendance?: ((studentId: string) => Promise<StudentAttendanceDay[]>) | undefined;
   onBulkSendNotice?: (studentIds: string[]) => void;
   onToast: (msg: string) => void;
 }
@@ -103,6 +107,8 @@ export function StudentsView({
   onMergeDuplicate,
   onRenewDocument,
   onRequestDocReupload,
+  fetchStudentAcademics,
+  fetchStudentAttendance,
   onBulkSendNotice,
   onToast,
 }: StudentsViewProps) {
@@ -167,9 +173,9 @@ export function StudentsView({
   const [linkRelationship, setLinkRelationship] = useState('Guardian');
   const [unlinkTargetGuardianId, setUnlinkTargetGuardianId] = useState<string | null>(null);
   const [unlinkReason, setUnlinkReason] = useState('');
-  const [acadTermView, setAcadTermView] = useState<'Term 1 (Current)' | 'Term 3 2025 (Locked)'>(
-    'Term 1 (Current)'
-  );
+  const [acadTerms, setAcadTerms] = useState<StudentAcademicsTerm[] | null>(null);
+  const [acadTermId, setAcadTermId] = useState<string>('');
+  const [attDays, setAttDays] = useState<StudentAttendanceDay[] | null>(null);
   const [newNoteText, setNewNoteText] = useState('');
   const [newNoteVis, setNewNoteVis] = useState<'Admin Only' | 'Class Teacher & Admin' | 'All Staff'>(
     'Class Teacher & Admin'
@@ -214,6 +220,50 @@ export function StudentsView({
   const [guardianModalIntl, setGuardianModalIntl] = useState(false);
 
   const activeStudent = students.find((s) => s.id === activeStudentId) ?? null;
+
+  useEffect(() => {
+    const id = activeStudent?.id;
+    if (!id || !fetchStudentAcademics) {
+      setAcadTerms(null);
+      setAcadTermId('');
+      return;
+    }
+    let cancelled = false;
+    setAcadTerms(null);
+    void fetchStudentAcademics(id)
+      .then((terms) => {
+        if (cancelled) return;
+        setAcadTerms(terms);
+        setAcadTermId((prev) =>
+          terms.some((t) => t.id === prev) ? prev : (terms[terms.length - 1]?.id ?? '')
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setAcadTerms([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStudent?.id, fetchStudentAcademics]);
+
+  useEffect(() => {
+    const id = activeStudent?.id;
+    if (!id || !fetchStudentAttendance) {
+      setAttDays(null);
+      return;
+    }
+    let cancelled = false;
+    void fetchStudentAttendance(id)
+      .then((days) => {
+        if (!cancelled) setAttDays(days);
+      })
+      .catch(() => {
+        if (!cancelled) setAttDays([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStudent?.id, fetchStudentAttendance]);
   const activeGuardian = guardians.find((g) => g.id === activeGuardianId) ?? null;
 
   const uniqueLevels = useMemo(
@@ -326,10 +376,9 @@ export function StudentsView({
       return;
     }
     const cls = classes.find((c) => c.id === newClassId);
-    const nextNum = 232 + students.length;
     const student: StudentRecord = {
       id: `st-${Date.now()}`,
-      admissionNo: `SCH-2026-0${nextNum}`,
+      admissionNo: `PENDING-${Date.now()}`,
       firstName: firstName.trim(),
       lastName: lastName.trim(),
       intakeYear: '2026',
@@ -344,10 +393,10 @@ export function StudentsView({
       previousSchool: prevSchool.trim() || 'Direct Entry',
       newIntake: true,
       feeCleared: false,
-      feeBilled: 2400,
+      feeBilled: 0,
       feePaid: 0,
-      attendanceRate: 100,
-      presentDays: 1,
+      attendanceRate: 0,
+      presentDays: 0,
       lateDays: 0,
       absentDays: 0,
       termAverage: 0,
@@ -374,7 +423,7 @@ export function StudentsView({
           date: todayLabel(),
           actor: 'Headteacher',
           action: 'Enrolled',
-          detail: `Assigned admission number SCH-2026-0${nextNum} (${cls?.name ?? 'Unassigned'})${
+          detail: `Assigned admission number (generated on save) (${cls?.name ?? 'Unassigned'})${
             intlPhoneException ? ` · Intl phone exception: ${intlPhoneReason}` : ''
           }`,
         },
@@ -2160,112 +2209,120 @@ export function StudentsView({
               )}
 
               {profileTab === 'Academics' && (() => {
-                const base = activeStudent.termAverage || 74;
-                const offset = acadTermView === 'Term 1 (Current)' ? 0 : -3;
-                const subjectRows = [
-                  { subject: 'Mathematics', cw: 17, test: 25, exam: Math.min(48, Math.max(25, Math.round(base * 0.48 + offset))), remark: 'Strong quantitative reasoning' },
-                  { subject: 'English Language', cw: 16, test: 24, exam: Math.min(46, Math.max(26, Math.round(base * 0.45 + offset + 1))), remark: 'Articulate written expression' },
-                  { subject: 'Integrated Science', cw: 18, test: 26, exam: Math.min(47, Math.max(24, Math.round(base * 0.46 + offset))), remark: 'Consistent lab participation' },
-                  { subject: 'Social Studies', cw: 16, test: 23, exam: Math.min(45, Math.max(25, Math.round(base * 0.44 + offset - 1))), remark: 'Good civic analysis' },
-                ];
+                const selectedTerm =
+                  acadTerms?.find((t) => t.id === acadTermId) ?? acadTerms?.[acadTerms.length - 1] ?? null;
+                const reportStatusLabel =
+                  selectedTerm?.reportStatus === 'published'
+                    ? 'Published & Archived'
+                    : selectedTerm?.reportStatus === 'approved'
+                    ? 'Approved'
+                    : selectedTerm?.reportStatus === 'draft'
+                    ? 'Draft'
+                    : selectedTerm?.locked
+                    ? 'Term Closed'
+                    : 'Pending Term Lock';
                 return (
                   <div className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[12.5px] font-medium text-[#4B5563]">
-                        Academic Term History
-                      </span>
-                      <select
-                        value={acadTermView}
-                        onChange={(e) =>
-                          setAcadTermView(
-                            e.target.value as 'Term 1 (Current)' | 'Term 3 2025 (Locked)'
-                          )
-                        }
-                        className="px-3 py-1.5 rounded-full bg-[#F4F5F8] text-[12px] font-medium"
-                      >
-                        <option value="Term 1 (Current)">2026 · Term 1 (Current)</option>
-                        <option value="Term 3 2025 (Locked)">2025 · Term 3 (Locked)</option>
-                      </select>
-                    </div>
+                    {acadTerms === null ? (
+                      <p className="text-[12.5px] text-[#6B7280]">Loading academic records…</p>
+                    ) : acadTerms.length === 0 ? (
+                      <p className="text-[12.5px] text-[#6B7280]">
+                        No marked assessments recorded for this student yet.
+                      </p>
+                    ) : (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[12.5px] font-medium text-[#4B5563]">
+                            Academic Term History
+                          </span>
+                          <select
+                            value={selectedTerm?.id ?? ''}
+                            onChange={(e) => setAcadTermId(e.target.value)}
+                            className="px-3 py-1.5 rounded-full bg-[#F4F5F8] text-[12px] font-medium"
+                          >
+                            {acadTerms.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.name}
+                                {t.locked ? ' (Closed)' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div className="p-4 rounded-[14px] bg-[#F4F5F8]">
-                        <p className="text-[11.5px] text-[#6B7280]">{acadTermView} Average</p>
-                        <p className="mt-1 text-[24px] font-semibold text-[#111827] tabular-nums">
-                          {Math.max(0, activeStudent.termAverage + offset)}%
-                        </p>
-                      </div>
-                      <div className="p-4 rounded-[14px] bg-[#F4F5F8]">
-                        <p className="text-[11.5px] text-[#6B7280]">Class Position</p>
-                        <p className="mt-1 text-[24px] font-semibold text-[#111827] tabular-nums">
-                          {activeStudent.classPosition}
-                        </p>
-                      </div>
-                      <div className="p-4 rounded-[14px] bg-[#F4F5F8]">
-                        <p className="text-[11.5px] text-[#6B7280]">Report Card Status</p>
-                        <p className="mt-2 text-[13px] font-medium text-[#6C47FF]">
-                          {acadTermView === 'Term 1 (Current)'
-                            ? 'Pending Term Lock'
-                            : 'Published & Archived'}
-                        </p>
-                      </div>
-                    </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="p-4 rounded-[14px] bg-[#F4F5F8]">
+                            <p className="text-[11.5px] text-[#6B7280]">
+                              {selectedTerm?.name ?? 'Term'} Average
+                            </p>
+                            <p className="mt-1 text-[24px] font-semibold text-[#111827] tabular-nums">
+                              {selectedTerm ? `${selectedTerm.averagePct}%` : '—'}
+                            </p>
+                          </div>
+                          <div className="p-4 rounded-[14px] bg-[#F4F5F8]">
+                            <p className="text-[11.5px] text-[#6B7280]">Class Position</p>
+                            <p className="mt-1 text-[24px] font-semibold text-[#111827] tabular-nums">
+                              {activeStudent.classPosition}
+                            </p>
+                          </div>
+                          <div className="p-4 rounded-[14px] bg-[#F4F5F8]">
+                            <p className="text-[11.5px] text-[#6B7280]">Report Card Status</p>
+                            <p className="mt-2 text-[13px] font-medium text-[#6C47FF]">
+                              {reportStatusLabel}
+                            </p>
+                          </div>
+                        </div>
 
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-[12.5px]">
-                        <thead>
-                          <tr className="bg-[#F4F5F8] text-[#4B5563]">
-                            <th className="py-2 px-3 rounded-l-[8px]">Subject</th>
-                            <th className="py-2 px-3">CW (20)</th>
-                            <th className="py-2 px-3">Test (30)</th>
-                            <th className="py-2 px-3">Exam (50)</th>
-                            <th className="py-2 px-3">Total</th>
-                            <th className="py-2 px-3 rounded-r-[8px]">Teacher Remark</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#F3F4F6] tabular-nums">
-                          {subjectRows.map((r) => {
-                            const total = Math.min(100, r.cw + r.test + r.exam);
-                            const grade =
-                              total >= 80 ? 'A' : total >= 70 ? 'B' : total >= 60 ? 'C' : 'D';
-                            return (
-                              <tr key={r.subject}>
-                                <td className="py-2.5 px-3 font-semibold text-[#111827]">
-                                  {r.subject}
-                                </td>
-                                <td className="py-2.5 px-3">{r.cw}</td>
-                                <td className="py-2.5 px-3">{r.test}</td>
-                                <td className="py-2.5 px-3">{r.exam}</td>
-                                <td className="py-2.5 px-3 font-semibold text-[#6C47FF]">
-                                  {total}% ({grade})
-                                </td>
-                                <td className="py-2.5 px-3 text-[#4B5563]">{r.remark}</td>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-[12.5px]">
+                            <thead>
+                              <tr className="bg-[#F4F5F8] text-[#4B5563]">
+                                <th className="py-2 px-3 rounded-l-[8px]">Subject</th>
+                                <th className="py-2 px-3">Assessments</th>
+                                <th className="py-2 px-3">Average</th>
+                                <th className="py-2 px-3">Grade</th>
+                                <th className="py-2 px-3 rounded-r-[8px]">Remark</th>
                               </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    <div className="p-3 rounded-[12px] bg-[#F1EFFD]/60 text-[12px] text-[#374151]">
-                      <strong>Headteacher Remark:</strong> Consistent academic effort and positive
-                      conduct throughout the term.
-                    </div>
+                            </thead>
+                            <tbody className="divide-y divide-[#F3F4F6] tabular-nums">
+                              {(selectedTerm?.subjects ?? []).map((sub) => (
+                                <tr key={sub.subjectName}>
+                                  <td className="py-2.5 px-3 font-semibold text-[#111827]">
+                                    {sub.subjectName}
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    {sub.assessments
+                                      .map((a) => `${a.name}: ${a.scoreText}/${a.maxText}`)
+                                      .join(' · ') || `${sub.assessmentCount} entered`}
+                                  </td>
+                                  <td className="py-2.5 px-3 font-semibold text-[#6C47FF]">
+                                    {sub.averagePct}%
+                                  </td>
+                                  <td className="py-2.5 px-3">{sub.grade ?? '—'}</td>
+                                  <td className="py-2.5 px-3 text-[#4B5563]">{sub.remark ?? '—'}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </>
+                    )}
                   </div>
                 );
               })()}
 
               {profileTab === 'Attendance' && (() => {
-                const days = Array.from({ length: 20 }, (_, i) => {
-                  const dayNum = i + 1;
-                  const state: 'Present' | 'Late' | 'Absent' =
-                    i < activeStudent.absentDays
-                      ? 'Absent'
-                      : i < activeStudent.absentDays + activeStudent.lateDays
-                      ? 'Late'
-                      : 'Present';
-                  return { dayNum, state };
-                });
+                const days = (attDays ?? []).map((d) => ({
+                  dayNum: d.date,
+                  dow: d.dow,
+                  state:
+                    d.status === 'present'
+                      ? ('Present' as const)
+                      : d.status === 'late'
+                      ? ('Late' as const)
+                      : d.status === 'absent' || d.status === 'excused'
+                      ? ('Absent' as const)
+                      : ('None' as const),
+                }));
                 return (
                   <div className="space-y-4">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -2312,30 +2369,39 @@ export function StudentsView({
                           </span>
                         </div>
                       </div>
-                      <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
-                        {days.map((d) => (
-                          <div
-                            key={d.dayNum}
-                            className={`py-2 rounded-[8px] text-center text-[11.5px] font-medium tabular-nums ${
-                              d.state === 'Present'
-                                ? 'bg-[#ECFDF5] text-[#059669]'
-                                : d.state === 'Late'
-                                ? 'bg-[#FEF3C7] text-[#B45309]'
-                                : 'bg-[#FFF1F2] text-[#E11D48]'
-                            }`}
-                          >
-                            Day {d.dayNum}
-                          </div>
-                        ))}
-                      </div>
+                      {attDays === null ? (
+                        <p className="text-[12px] text-[#6B7280]">Loading attendance records…</p>
+                      ) : days.length === 0 ? (
+                        <p className="text-[12px] text-[#6B7280]">No school days recorded yet.</p>
+                      ) : (
+                        <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
+                          {days.map((d) => (
+                            <div
+                              key={d.dayNum}
+                              title={`${d.dow} ${d.dayNum}: ${d.state === 'None' ? 'No record' : d.state}`}
+                              className={`py-2 rounded-[8px] text-center text-[11.5px] font-medium tabular-nums ${
+                                d.state === 'Present'
+                                  ? 'bg-[#ECFDF5] text-[#059669]'
+                                  : d.state === 'Late'
+                                  ? 'bg-[#FEF3C7] text-[#B45309]'
+                                  : d.state === 'Absent'
+                                  ? 'bg-[#FFF1F2] text-[#E11D48]'
+                                  : 'bg-[#F4F5F8] text-[#9CA3AF]'
+                              }`}
+                            >
+                              {d.dow} {String(d.dayNum).slice(8)}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     <div className="p-3.5 rounded-[14px] bg-[#F4F5F8] text-[12px] text-[#374151] space-y-1">
                       <p className="font-semibold text-[#111827]">Recorded Reasons & Patterns</p>
                       <p>
                         {activeStudent.absentDays === 0 && activeStudent.lateDays === 0
-                          ? 'No unexcused absences or late arrivals recorded this term.'
-                          : `${activeStudent.absentDays} excused/recorded absence(s) (Medical / Family Travel); ${activeStudent.lateDays} late arrival(s) logged after 08:20 AM cutoff.`}
+                          ? 'No absences or late arrivals recorded.'
+                          : `${activeStudent.absentDays} recorded absence(s); ${activeStudent.lateDays} late arrival(s) this period.`}
                       </p>
                     </div>
                   </div>

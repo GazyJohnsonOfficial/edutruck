@@ -379,7 +379,7 @@ export function StudentImportWizard({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'scholaris-import-error-report.csv';
+    a.download = 'edutrack-import-error-report.csv';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -396,10 +396,9 @@ export function StudentImportWizard({
       const cls = classes.find(
         (c) => c.name.toLowerCase() === r.className.trim().toLowerCase()
       );
-      const admSeq = 240 + existingStudents.length + idx;
       return {
         id: `st-imp-${Date.now()}-${idx}`,
-        admissionNo: `SCH-2026-0${admSeq}`,
+        admissionNo: `PENDING-${Date.now()}-${idx}`,
         firstName: r.firstName.trim(),
         lastName: r.lastName.trim(),
         gender: r.gender.trim().toLowerCase() === 'female' ? 'Female' : 'Male',
@@ -413,9 +412,9 @@ export function StudentImportWizard({
         previousSchool: r.previousSchool.trim() || 'Direct Entry',
         newIntake: true,
         feeCleared: false,
-        feeBilled: 2400,
+        feeBilled: 0,
         feePaid: 0,
-        attendanceRate: 100,
+        attendanceRate: 0,
         presentDays: 0,
         lateDays: 0,
         absentDays: 0,

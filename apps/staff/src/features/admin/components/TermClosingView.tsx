@@ -124,7 +124,7 @@ export function TermClosingView({
   const totalPendingCorrections = pendingMarkCorrections.length + pendingAttCorrections.length;
 
   const missingRegisters = useMemo(
-    () => registers.filter((r) => r.status === 'Pending'),
+    () => registers.filter((r) => r.status === 'Pending' && !r.verified),
     [registers]
   );
   const markedRegistersCount = registers.length - missingRegisters.length;

@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react';
 import {
   Download,
-  ExternalLink,
   KeyRound,
   Lock,
   LogOut,
@@ -41,6 +40,7 @@ interface PeopleAccessViewProps {
   onToggleUserStatus: (id: string) => void;
   onAssignUserRole: (userId: string, roleName: string, scope: string, coverDates?: string) => void;
   onResetUserMfa: (id: string) => void;
+  onResetUserPassword?: ((id: string) => void) | undefined;
   onRevokeAllUserSessions: (userId: string, userName: string) => void;
   onResolveRoleRequest: (id: string, action: 'Approve' | 'Reject' | 'Send to Owner') => void;
   onCreateRole: (newRole: RoleDefinition) => void;
@@ -69,6 +69,7 @@ export function PeopleAccessView({
   onToggleUserStatus,
   onAssignUserRole,
   onResetUserMfa,
+  onResetUserPassword,
   onRevokeAllUserSessions,
   onResolveRoleRequest,
   onCreateRole,
@@ -119,14 +120,7 @@ export function PeopleAccessView({
   });
   const [accessReviewHistory, setAccessReviewHistory] = useState<
     { id: string; date: string; reviewer: string; summary: string }[]
-  >([
-    {
-      id: 'rev-1',
-      date: 'Sep 14, 2026 · 11:20 AM',
-      reviewer: currentUserName ?? 'Administrator',
-      summary: 'Term 1 Opening Access Review — Admin count (1), MFA enforced, 2 cover scopes verified.',
-    },
-  ]);
+  >([]);
 
   const uniqueAuditUsers = useMemo(
     () => Array.from(new Set(auditLogs.map((l) => l.user))),
@@ -163,7 +157,7 @@ export function PeopleAccessView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'scholaris-audit-log.csv';
+    a.download = 'edutrack-audit-log.csv';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -275,8 +269,12 @@ export function PeopleAccessView({
                           <button
                             type="button"
                             onClick={() => {
-                              onLogAction('Users & Roles', 'Password Reset Sent', `Sent reset link to ${u.email}`);
-                              onToast(`Password reset sent to ${u.email}`);
+                              if (onResetUserPassword) {
+                                onResetUserPassword(u.id);
+                              } else {
+                                onLogAction('Users & Roles', 'Password Reset Sent', `Sent reset link to ${u.email}`);
+                                onToast(`Password reset sent to ${u.email}`);
+                              }
                             }}
                             title="Send password reset"
                             className="px-2.5 py-1.5 rounded-full bg-[#F4F5F8] hover:bg-[#EAECEF] text-[11.5px] font-medium text-[#374151] inline-flex items-center gap-1 cursor-pointer"
@@ -489,14 +487,7 @@ export function PeopleAccessView({
                   Teaching and administrative roster with today&apos;s duty status.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onToast('Opened HR Staff Records Portal in read-only sync mode')}
-                className="px-3.5 py-2 rounded-full bg-[#F4F5F8] text-[12px] font-medium text-[#374151] inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                HR Records Sync
-              </button>
+
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
@@ -876,7 +867,7 @@ export function PeopleAccessView({
             type="button"
             onClick={() => {
               const checkedCount = Object.values(reviewChecked).filter(Boolean).length;
-              const summary = `Term 1 Periodic Access Review (${checkedCount}/3 governance items attested)`;
+              const summary = `Periodic Access Review (${checkedCount}/3 governance items attested)`;
               setAccessReviewHistory((prev) => [
                 {
                   id: `rev-${Date.now()}`,

@@ -1074,3 +1074,66 @@ export function adminSetFeeClearance(schoolId: string, studentId: string, cleare
     p_cleared: cleared,
   });
 }
+
+export function adminReviewMarkSheet(schoolId: string, sheetId: string, comment?: string) {
+  return rpc<{ success: boolean; already_reviewed?: boolean }>('admin_review_mark_sheet', {
+    p_school: schoolId,
+    p_sheet: sheetId,
+    ...(comment ? { p_comment: comment } : {}),
+  });
+}
+
+export function adminVerifyRegister(schoolId: string, classId: string, date?: string) {
+  return rpc<{ success: boolean }>('admin_verify_register', {
+    p_school: schoolId,
+    p_class_id: classId,
+    ...(date ? { p_date: date } : {}),
+  });
+}
+
+export function adminSendRegisterReminder(schoolId: string, classId: string) {
+  return rpc<{ success: boolean; teacher_name?: string; teacher_email?: string }>(
+    'admin_send_register_reminder',
+    { p_school: schoolId, p_class_id: classId },
+  );
+}
+
+export interface StudentAcademicsSubject {
+  subjectName: string;
+  averagePct: number;
+  assessmentCount: number;
+  grade: string | null;
+  remark: string | null;
+  assessments: { name: string; scoreText: string; maxText: string; pct: number }[];
+}
+
+export interface StudentAcademicsTerm {
+  id: string;
+  name: string;
+  startsOn: string;
+  locked: boolean;
+  averagePct: number;
+  reportStatus: string;
+  subjects: StudentAcademicsSubject[];
+}
+
+export function adminStudentAcademics(schoolId: string, studentId: string) {
+  return rpc<{ terms: StudentAcademicsTerm[] }>('admin_student_academics', {
+    p_school: schoolId,
+    p_student: studentId,
+  });
+}
+
+export interface StudentAttendanceDay {
+  date: string;
+  dow: string;
+  status: 'present' | 'absent' | 'late' | 'excused' | '';
+}
+
+export function adminStudentAttendanceDays(schoolId: string, studentId: string, days = 20) {
+  return rpc<StudentAttendanceDay[]>('admin_student_attendance_days', {
+    p_school: schoolId,
+    p_student: studentId,
+    p_days: days,
+  });
+}
