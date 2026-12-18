@@ -14,44 +14,48 @@ import {
 import '../login.css';
 
 type AuthStep = 'account' | 'password' | 'code';
-type ValidationField = 'email' | 'password' | 'code' | null;
+type ValidationField = 'name' | 'email' | 'password' | 'code' | null;
 type LegalDoc = 'terms' | 'privacy' | null;
 
-const REMEMBER_EMAIL_KEY = 'edutrack_remember_email';
+const REMEMBER_DEVICE_KEY = 'edutrack_remember_device';
 const REMEMBER_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
+const RESEND_COOLDOWN_SECONDS = 30;
 
-interface RememberedEmailState {
-  rememberEmail: boolean;
+interface RememberedDeviceState {
+  rememberDevice: boolean;
+  name: string;
   email: string;
 }
 
-function loadRememberedEmail(): RememberedEmailState {
+function loadRememberedDevice(): RememberedDeviceState {
   if (typeof window === 'undefined') {
-    return { rememberEmail: false, email: '' };
+    return { rememberDevice: false, name: '', email: '' };
   }
   try {
-    const raw = window.localStorage.getItem(REMEMBER_EMAIL_KEY);
-    if (!raw) return { rememberEmail: false, email: '' };
+    const raw = window.localStorage.getItem(REMEMBER_DEVICE_KEY);
+    if (!raw) return { rememberDevice: false, name: '', email: '' };
     const parsed = JSON.parse(raw) as {
-      rememberEmail?: boolean;
+      rememberDevice?: boolean;
       expiresAt?: number;
+      name?: string;
       email?: string;
     };
     if (
-      parsed.rememberEmail === true &&
+      parsed.rememberDevice === true &&
       typeof parsed.expiresAt === 'number' &&
       parsed.expiresAt > Date.now()
     ) {
       return {
-        rememberEmail: true,
+        rememberDevice: true,
+        name: typeof parsed.name === 'string' ? parsed.name : '',
         email: typeof parsed.email === 'string' ? parsed.email : '',
       };
     }
-    window.localStorage.removeItem(REMEMBER_EMAIL_KEY);
+    window.localStorage.removeItem(REMEMBER_DEVICE_KEY);
   } catch {
     // Ignore storage access errors
   }
-  return { rememberEmail: false, email: '' };
+  return { rememberDevice: false, name: '', email: '' };
 }
 
 function maskEmail(rawEmail: string): string {
@@ -71,12 +75,13 @@ export function LoginPage() {
   const [slideIndex, setSlideIndex] = useState(0);
   const [isCarouselPaused, setIsCarouselPaused] = useState(false);
 
-  const [initialRemembered] = useState<RememberedEmailState>(() =>
-    loadRememberedEmail()
+  const [initialRemembered] = useState<RememberedDeviceState>(() =>
+    loadRememberedDevice()
   );
-  const [rememberEmail, setRememberEmail] = useState<boolean>(
-    initialRemembered.rememberEmail
+  const [rememberDevice, setRememberDevice] = useState<boolean>(
+    initialRemembered.rememberDevice
   );
+  const [name, setName] = useState<string>(initialRemembered.name);
   const [email, setEmail] = useState<string>(initialRemembered.email);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -92,6 +97,8 @@ export function LoginPage() {
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
   const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
   const [mfaChallengeId, setMfaChallengeId] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [socialBusy, setSocialBusy] = useState<'google' | 'apple' | null>(null);
 
   const [invalidField, setInvalidField] = useState<ValidationField>(null);
   const [shakingField, setShakingField] = useState<ValidationField>(null);
@@ -126,22 +133,31 @@ export function LoginPage() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
-      if (rememberEmail) {
+      if (rememberDevice) {
         window.localStorage.setItem(
-          REMEMBER_EMAIL_KEY,
+          REMEMBER_DEVICE_KEY,
           JSON.stringify({
-            rememberEmail: true,
+            rememberDevice: true,
             expiresAt: Date.now() + REMEMBER_DURATION_MS,
+            name,
             email,
           })
         );
       } else {
-        window.localStorage.removeItem(REMEMBER_EMAIL_KEY);
+        window.localStorage.removeItem(REMEMBER_DEVICE_KEY);
       }
     } catch {
       // Ignore storage quota or privacy mode errors
     }
-  }, [rememberEmail, email]);
+  }, [rememberDevice, name, email]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
 
   // Automated campus showcase slider (pauses on hover/focus, modal open, or reduced-motion)
   useEffect(() => {
@@ -204,6 +220,7 @@ export function LoginPage() {
           setMfaChallengeId(challenge.id);
           setStep('code');
           setSlideIndex(2);
+          setResendCooldown(RESEND_COOLDOWN_SECONDS);
           window.requestAnimationFrame(() => {
             otpRefs.current[0]?.focus();
           });
@@ -217,9 +234,58 @@ export function LoginPage() {
       heading: 'Portal access verified',
       detail:
         'Welcome to EduTrack — attendance, assessments, fees and parent communication in one secure workspace.',
-      identity: email.trim(),
+      identity: email.trim() || name.trim(),
       method: 'Email & Password',
     });
+  };
+
+  const handleSocialAuth = async (provider: 'google' | 'apple') => {
+    setFeedback(null);
+    setInvalidField(null);
+    setSocialBusy(provider);
+    const providerName = provider === 'google' ? 'Google' : 'Apple';
+    try {
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as
+        | string
+        | undefined;
+      const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY as
+        | string
+        | undefined;
+      if (supabaseUrl && supabaseKey) {
+        const settingsRes = await fetch(`${supabaseUrl}/auth/v1/settings`, {
+          headers: { apikey: supabaseKey },
+        });
+      const settings = (await settingsRes.json().catch(() => ({}))) as {
+        external?: Record<string, boolean>;
+      };
+      if (settings.external?.[provider] !== true) {
+        setFeedback({
+          type: 'error',
+          message: `${providerName} sign-in is not enabled for this workspace. Use your school email instead.`,
+        });
+        return;
+      }
+      }
+      const supabase = getSupabase();
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: `${window.location.origin}/login` },
+      });
+      if (error) {
+        setFeedback({
+          type: 'error',
+          message: `${providerName} sign-in is not available for this workspace yet.`,
+        });
+      }
+      // On success the browser is redirected to the provider.
+    } catch {
+      setFeedback({
+        type: 'error',
+        message: 'Social sign-in is not configured for this workspace.',
+      });
+    } finally {
+      setSocialBusy(null);
+    }
   };
 
   const handleAccountSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -347,8 +413,10 @@ export function LoginPage() {
   };
 
   const handleResendCode = () => {
+    if (resendCooldown > 0) return;
     setOtpDigits(['', '', '', '', '', '']);
     void issueNewChallenge();
+    setResendCooldown(RESEND_COOLDOWN_SECONDS);
     setFeedback({
       type: 'info',
       message: 'A fresh challenge was issued — enter the latest code from your authenticator app.',
@@ -456,6 +524,8 @@ export function LoginPage() {
     setOtpDigits(['', '', '', '', '', '']);
     setMfaFactorId(null);
     setMfaChallengeId(null);
+    setResendCooldown(0);
+    setSocialBusy(null);
     setFeedback(null);
     setInvalidField(null);
   };
@@ -470,14 +540,14 @@ export function LoginPage() {
           <input
             id={inputId}
             type="checkbox"
-            checked={rememberEmail}
-            onChange={(e) => setRememberEmail(e.target.checked)}
+            checked={rememberDevice}
+            onChange={(e) => setRememberDevice(e.target.checked)}
             className="peer sr-only"
           />
           <span
             aria-hidden="true"
             className={`w-4 h-4 rounded-[4px] border flex items-center justify-center transition-all duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-[#0F172A]/40 peer-focus-visible:ring-offset-2 ${
-              rememberEmail
+              rememberDevice
                 ? 'bg-[#0F172A] border-[#0F172A] text-white shadow-sm'
                 : 'bg-white border-[#CBD5E1] text-transparent group-hover:border-[#94A3B8]'
             }`}
@@ -515,7 +585,7 @@ export function LoginPage() {
   );
 
   return (
-    <main className="h-dvh w-full overflow-hidden grid grid-cols-1 md:grid-cols-[52%_48%] lg:grid-cols-[56%_44%] bg-white font-sans">
+    <main className="edutrack-login h-dvh w-full overflow-hidden grid grid-cols-1 md:grid-cols-[52%_48%] lg:grid-cols-[56%_44%] bg-white font-sans">
       {/* Left Column: Edge-to-Edge Automated Academic Showcase */}
       <aside className="hidden md:block w-full h-full overflow-hidden bg-[#0B130F]">
         <TestimonialCarousel
@@ -630,7 +700,7 @@ export function LoginPage() {
                       {authSuccess.method}
                     </span>
                   </div>
-                  {rememberEmail && (
+                  {rememberDevice && (
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-[#64748B]">Device trust</span>
                       <span className="font-semibold text-[#059669]">
@@ -675,8 +745,41 @@ export function LoginPage() {
                     >
                       <div
                         className={
-                          shakingField === 'email' ? 'animate-field-shake' : ''
+                          shakingField === 'name' ? 'animate-field-shake' : ''
                         }
+                      >
+                        <label
+                          htmlFor="name"
+                          className="block text-[12.5px] font-semibold text-[#1E293B] mb-1.5"
+                        >
+                          Full name
+                        </label>
+                        <input
+                          id="name"
+                          type="text"
+                          autoComplete="name"
+                          value={name}
+                          aria-invalid={invalidField === 'name'}
+                          onChange={(e) => {
+                            setName(e.target.value);
+                            if (invalidField === 'name') {
+                              setInvalidField(null);
+                              setFeedback(null);
+                            }
+                          }}
+                          placeholder="Ama Admin"
+                          className={`w-full h-[44px] px-3.5 rounded-[8px] text-[14px] text-[#0F172A] placeholder:text-[#94A3B8] border outline-none transition-all duration-150 ${
+                            invalidField === 'name'
+                              ? 'bg-white border-[#EF4444] shadow-[0_0_0_3px_rgba(239,68,68,0.12)]'
+                              : 'bg-[#F8FAFC] focus:bg-white border-[#CBD5E1] hover:border-[#94A3B8] focus:border-[#0F172A] focus:shadow-[0_0_0_3px_rgba(15,23,42,0.08)]'
+                          }`}
+                        />
+                      </div>
+
+                      <div
+                        className={`mt-3.5 ${
+                          shakingField === 'email' ? 'animate-field-shake' : ''
+                        }`}
                       >
                         <label
                           htmlFor="email"
@@ -728,6 +831,83 @@ export function LoginPage() {
                         Continue
                       </button>
                     </form>
+
+                    <div className="my-4 flex items-center gap-3">
+                      <div className="flex-1 border-t border-[#E2E8F0]" />
+                      <span className="text-[12px] font-medium text-[#64748B]">or</span>
+                      <div className="flex-1 border-t border-[#E2E8F0]" />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleSocialAuth('google')}
+                        disabled={socialBusy !== null}
+                        className="w-full h-[42px] px-3 rounded-[8px] bg-white border border-[#CBD5E1] hover:border-[#94A3B8] hover:bg-[#F8FAFC] active:scale-[0.99] disabled:opacity-60 shadow-sm flex items-center justify-center gap-2 text-[13px] font-semibold text-[#0F172A] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/30"
+                      >
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          aria-hidden="true"
+                          className="shrink-0"
+                        >
+                          <path
+                            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                            fill="#4285F4"
+                          />
+                          <path
+                            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                            fill="#34A853"
+                          />
+                          <path
+                            d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                            fill="#FBBC05"
+                          />
+                          <path
+                            d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                            fill="#EA4335"
+                          />
+                        </svg>
+                        <span className="truncate">
+                          {socialBusy === 'google' ? 'Redirecting…' : 'Google'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleSocialAuth('apple')}
+                        disabled={socialBusy !== null}
+                        className="w-full h-[42px] px-3 rounded-[8px] bg-white border border-[#CBD5E1] hover:border-[#94A3B8] hover:bg-[#F8FAFC] active:scale-[0.99] disabled:opacity-60 shadow-sm flex items-center justify-center gap-2 text-[13px] font-semibold text-[#0F172A] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/30"
+                      >
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                          className="text-[#0F172A] -mt-0.5 shrink-0"
+                          aria-hidden="true"
+                        >
+                          <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+                        </svg>
+                        <span className="truncate">
+                          {socialBusy === 'apple' ? 'Redirecting…' : 'Apple'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {feedback && (
+                      <p
+                        role="status"
+                        className={`mt-3 text-[12.5px] px-3.5 py-2 rounded-[8px] border font-medium ${
+                          feedback.type === 'error'
+                            ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FCA5A5]'
+                            : 'bg-[#F8FAFC] text-[#0F172A] border-[#E2E8F0]'
+                        }`}
+                      >
+                        {feedback.message}
+                      </p>
+                    )}
 
                     {legalFooter}
                   </div>
@@ -879,7 +1059,7 @@ export function LoginPage() {
                       className="mt-5"
                     >
                       <div
-                        className={`grid grid-cols-6 gap-2 max-w-[360px] ${
+                        className={`grid grid-cols-6 gap-2.5 max-w-[380px] ${
                           shakingField === 'code' ? 'animate-field-shake' : ''
                         }`}
                       >
@@ -951,9 +1131,16 @@ export function LoginPage() {
                         <button
                           type="button"
                           onClick={handleResendCode}
-                          className="font-semibold underline text-[#0F172A] hover:text-[#1E293B] transition-colors cursor-pointer"
+                          disabled={resendCooldown > 0}
+                          className={`font-semibold transition-colors tabular-nums ${
+                            resendCooldown > 0
+                              ? 'text-[#94A3B8] cursor-not-allowed'
+                              : 'underline text-[#0F172A] hover:text-[#1E293B] cursor-pointer'
+                          }`}
                         >
-                          New challenge
+                          {resendCooldown > 0
+                            ? `New challenge in ${resendCooldown}s`
+                            : 'New challenge'}
                         </button>
                       </div>
                     </form>

@@ -1,3 +1,13 @@
+/* The staff app theme maps font-sans to Inter (not loaded here); scope the
+   login page to DM Sans exactly like the reference design. Unlayered CSS
+   intentionally wins over Tailwind's layered .font-sans utility. */
+.edutrack-login {
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 @keyframes field-shake {
   0%,
   100% {
