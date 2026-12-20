@@ -157,7 +157,7 @@ export function AcademicsView({
   publishedClasses,
   openImportsCount,
   settings,
-  activeRole,
+  activeRole: _activeRole,
   onCreateAcademicYear,
   onSetCurrentYear,
   onCreateTerm,
@@ -1523,14 +1523,13 @@ export function AcademicsView({
             {(() => {
               const isSelfEntered = selectedSubmission.enteredBy === (currentUserName ?? '');
               const hasMissing = (selectedSubmission.missingCount ?? 0) > 0;
-              const isTeacherView = activeRole === 'Subject Teacher';
-              const canReview = selectedSubmission.status === 'Submitted' && !isTeacherView;
+              const isTeacherView = false;
+              const canReview = selectedSubmission.status === 'Submitted';
               const canApprove =
                 (selectedSubmission.status === 'Submitted' ||
                   selectedSubmission.status === 'Reviewed') &&
                 !isSelfEntered &&
-                !hasMissing &&
-                !isTeacherView;
+                !hasMissing;
 
               return (
                 <>
@@ -2413,7 +2412,7 @@ export function AcademicsView({
 
             {coverClassStudents.length === 0 ? (
               <p className="text-[12.5px] text-[#6B7280] py-4">
-                No active students currently listed in sample roster for {coverRegister.className}; saving will mark today&apos;s cover register with recorded counts.
+                No active students currently listed in enrolled roster for {coverRegister.className}; saving will mark today&apos;s cover register with recorded counts.
               </p>
             ) : (
               <div className="space-y-2.5">

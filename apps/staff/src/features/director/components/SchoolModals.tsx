@@ -14,6 +14,7 @@ import {
   ArrowRight,
   Users,
 } from 'lucide-react';
+import { getSupabase } from '@edutrack/api-client';
 import type {
   ApprovalRequest,
   AttendanceOutlier,
@@ -32,7 +33,7 @@ interface MfaApprovalModalProps {
   pendingTitle?: string | undefined;
   currency: CurrencyCode;
   onClose: () => void;
-  onVerified: () => void;
+  onVerified: () => void | Promise<void>;
 }
 
 export const MfaApprovalModal: React.FC<MfaApprovalModalProps> = ({
@@ -44,23 +45,52 @@ export const MfaApprovalModal: React.FC<MfaApprovalModalProps> = ({
 }) => {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     setCode('');
     setError(null);
+    setBusy(false);
   }, [pendingRequest, pendingTitle]);
 
   if (!pendingRequest && !pendingTitle) return null;
 
-  const handleConfirm = (e: React.FormEvent) => {
+  const handleConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\d{6}$/.test(code.trim())) {
-      setError('Enter your 6-digit authenticator code (e.g. 482910) to authorize.');
+    const cleaned = code.trim();
+    if (!/^\d{6}$/.test(cleaned)) {
+      setError('Enter the 6-digit code from your authenticator app.');
       return;
     }
+    setBusy(true);
     setError(null);
-    onVerified();
-    onClose();
+    try {
+      const supabase = getSupabase();
+      const { data: factors, error: listErr } = await supabase.auth.mfa.listFactors();
+      if (listErr) throw listErr;
+      const totp = factors?.totp?.[0];
+      if (!totp) {
+        setError('No authenticator factor enrolled. Enroll TOTP in Director Profile first.');
+        setBusy(false);
+        return;
+      }
+      const { data: challenge, error: chErr } = await supabase.auth.mfa.challenge({
+        factorId: totp.id,
+      });
+      if (chErr) throw chErr;
+      const { error: vErr } = await supabase.auth.mfa.verify({
+        factorId: totp.id,
+        challengeId: challenge.id,
+        code: cleaned,
+      });
+      if (vErr) throw vErr;
+      await onVerified();
+      setBusy(false);
+      onClose();
+    } catch (err) {
+      setBusy(false);
+      setError(err instanceof Error ? err.message : 'Authenticator verification failed.');
+    }
   };
 
   return (
@@ -119,18 +149,11 @@ export const MfaApprovalModal: React.FC<MfaApprovalModalProps> = ({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-[12.5px] font-medium text-[#555555]">
-                6-Digit Authenticator Code
+                6-Digit Authenticator Code (TOTP)
               </label>
-              <button
-                type="button"
-                onClick={() => {
-                  setCode('482910');
-                  setError(null);
-                }}
-                className="text-[11.5px] font-medium text-[#FF6A1A] hover:underline cursor-pointer"
-              >
-                Use hardware passkey
-              </button>
+              <span className="text-[11.5px] font-medium text-[#777777]">
+                From your authenticator app
+              </span>
             </div>
             <input
               type="text"
@@ -159,10 +182,11 @@ export const MfaApprovalModal: React.FC<MfaApprovalModalProps> = ({
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#191919] hover:bg-[#2A2A2A] text-white text-[13px] font-semibold cursor-pointer"
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#191919] hover:bg-[#2A2A2A] disabled:opacity-50 text-white text-[13px] font-semibold cursor-pointer"
             >
               <Lock className="w-3.5 h-3.5 text-[#FF6A1A]" />
-              Verify & Authorize
+              {busy ? 'Verifying…' : 'Verify & Authorize'}
             </button>
           </div>
         </form>

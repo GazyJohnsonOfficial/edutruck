@@ -1,6 +1,9 @@
-import { AdminPortal } from './admin-portal';
+import { lazy, Suspense } from 'react';
+import { Navigate } from 'react-router';
 import { RoleHomeRedirect } from '../home/role-home-redirect';
 import { usePermissions } from '../permissions/use-permissions';
+
+const AdminPortal = lazy(() => import('./admin-portal'));
 
 /**
  * The administrator/headteacher portal is permission-gated on
@@ -19,7 +22,20 @@ export function AdminGate() {
   }
 
   if (permissions.has('school.settings.manage')) {
-    return <AdminPortal />;
+    return (
+      <Suspense
+        fallback={
+          <div className="flex h-64 items-center justify-center text-sm text-slate-500">
+            Loading portal…
+          </div>
+        }
+      >
+        <AdminPortal />
+      </Suspense>
+    );
+  }
+  if (permissions.has('dashboard.leadership')) {
+    return <Navigate to="/app" replace />;
   }
   return <RoleHomeRedirect />;
 }

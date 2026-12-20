@@ -3,7 +3,7 @@
 import { Bell, ChevronDown, GraduationCap, HelpCircle, Menu, Search } from 'lucide-react';
 import type { SchoolNavTab } from '../data/schoolData';
 
-export type ActiveConsoleRole = 'Administrator' | 'Subject Teacher';
+export type ActiveConsoleRole = string;
 
 interface SchoolNavbarProps {
   activeTab: SchoolNavTab;

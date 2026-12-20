@@ -26,13 +26,13 @@ export function ForgotPasswordPage() {
         <CardContent className="flex flex-col gap-4">
           {sent ? (
             <p className="text-sm text-slate-600">
-              If that email is registered, a reset link is on its way.
+              If <span className="font-medium text-slate-900">{email.trim()}</span> is registered, a password reset link is on its way.
             </p>
           ) : (
             <>
               <Input
                 type="email"
-                placeholder="you@school.edu.gh"
+                placeholder="Enter your school email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />

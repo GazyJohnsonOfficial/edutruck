@@ -1,7 +1,9 @@
+import { lazy, Suspense } from 'react';
 import { Navigate } from 'react-router';
-import DirectorPortal from './director-portal';
 import { RoleHomeRedirect } from '../home/role-home-redirect';
 import { usePermissions } from '../permissions/use-permissions';
+
+const DirectorPortal = lazy(() => import('./director-portal'));
 
 /**
  * The executive portal is permission-gated: only members holding
@@ -21,7 +23,17 @@ export function DirectorGate() {
   }
 
   if (permissions.has('dashboard.leadership')) {
-    return <DirectorPortal />;
+    return (
+      <Suspense
+        fallback={
+          <div className="flex h-64 items-center justify-center text-sm text-slate-500">
+            Loading portal…
+          </div>
+        }
+      >
+        <DirectorPortal />
+      </Suspense>
+    );
   }
   if (permissions.has('school.settings.manage')) {
     return <Navigate to="/app/admin" replace />;

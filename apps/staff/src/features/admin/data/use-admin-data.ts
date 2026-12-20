@@ -128,6 +128,7 @@ function mapStudent(r: AdminFeedRow): StudentRecord {
       uploadedAt: fmtDate(d.uploadedAt),
       expiryDate: d.expiryDate ? fmtDate(d.expiryDate) : undefined,
       visibility: titleCase(str(d.visibility, 'staff')) as StudentDocument['visibility'],
+      storagePath: d.storagePath ? str(d.storagePath) : undefined,
     }),
   );
   const notes = ((r.notes as AdminFeedRow[] | undefined) ?? []).map((n) => ({

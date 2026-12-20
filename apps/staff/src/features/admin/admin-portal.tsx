@@ -7,7 +7,6 @@ import {
   ChevronDown,
   Download,
   Shield,
-  ShieldAlert,
 } from 'lucide-react';
 import {
   adminAddGradingBand,
@@ -100,9 +99,11 @@ import {
   adminAddStudentNote,
   getMyProfile,
   getSupabase,
+  uploadStudentDocumentFile,
 } from '@edutrack/api-client';
 import { useAdminData } from './data/use-admin-data';
-import { signOut } from '../../lib/session';
+import { useMemberships } from '../permissions/use-permissions';
+import { signOut, useSession } from '../../lib/session';
 import type {
   AuditLogEntry,
   CalendarEventItem,
@@ -222,6 +223,8 @@ export function AdminPortal() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data, isLoading, isError, schoolId } = useAdminData();
+  const membershipsQ = useMemberships();
+  const { session } = useSession();
   const profileQ = useQuery({ queryKey: ['admin', 'profile'], queryFn: getMyProfile });
   const userName = profileQ.data?.full_name ?? 'Administrator';
   const userEmail = profileQ.data?.email ?? '';
@@ -234,7 +237,6 @@ export function AdminPortal() {
   const periodRef = useRef<HTMLDivElement>(null);
   const roleRef = useRef<HTMLDivElement>(null);
 
-  const [activeRole, setActiveRole] = useState<ActiveConsoleRole>('Administrator');
   const [helpOpen, setHelpOpen] = useState(false);
   const [mfaPending, setMfaPending] = useState<{
     action: MfaPendingState;
@@ -246,9 +248,27 @@ export function AdminPortal() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [readAlertIds, setReadAlertIds] = useState<string[]>([]);
   const lastImportBatch = useRef<string | null>(null);
 
-  const isTeacherView = activeRole === 'Subject Teacher';
+  const heldRoles = useMemo(() => {
+    const m = (membershipsQ.data ?? []).find((item) => item.membership.school_id === schoolId);
+    const list = m?.roles?.map((r) => ({ key: r.key, name: r.name })) ?? [];
+    return list.length > 0 ? list : [{ key: 'administrator', name: 'Administrator' }];
+  }, [membershipsQ.data, schoolId]);
+
+  const activeRole: ActiveConsoleRole =
+    heldRoles.find((r) => r.key === 'administrator')?.name ?? heldRoles[0]?.name ?? 'Administrator';
+
+  const handleSwitchRole = (roleKey: string) => {
+    if (!schoolId) return;
+    if (roleKey === 'administrator') return;
+    if (roleKey === 'director') {
+      navigate(`/app?school=${schoolId}`);
+      return;
+    }
+    navigate(`/app/home/${roleKey}?school=${schoolId}`);
+  };
 
   // -------------------------------------------------------------------------
   // Effects
@@ -313,7 +333,43 @@ export function AdminPortal() {
   const users = useMemo(() => data?.users ?? [], [data]);
   const roles = useMemo(() => data?.roles ?? [], [data]);
   const roleRequests = useMemo(() => data?.roleRequests ?? [], [data]);
-  const activeSessions = useMemo(() => data?.activeSessions ?? [], [data]);
+  const activeSessions = useMemo(() => {
+    const feed = data?.activeSessions ?? [];
+    if (feed.length > 0) return feed;
+    if (!session?.user) return [];
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    const browser = /Edg\//.test(ua)
+      ? 'Edge'
+      : /Chrome\//.test(ua)
+      ? 'Chrome'
+      : /Firefox\//.test(ua)
+      ? 'Firefox'
+      : /Safari\//.test(ua)
+      ? 'Safari'
+      : 'Browser';
+    const os = /Windows/.test(ua)
+      ? 'Windows'
+      : /Android/.test(ua)
+      ? 'Android'
+      : /iPhone|iPad/.test(ua)
+      ? 'iOS'
+      : /Mac OS X|Macintosh/.test(ua)
+      ? 'macOS'
+      : /Linux/.test(ua)
+      ? 'Linux'
+      : 'Device';
+    return [
+      {
+        id: 'current-browser',
+        userId: session.user.id,
+        device: `${browser} · ${os}`,
+        location: 'Current browser',
+        ip: 'Active session',
+        time: 'Active now',
+        current: true,
+      },
+    ];
+  }, [data?.activeSessions, session]);
   const marksSubmissions = useMemo(() => data?.marksSubmissions ?? [], [data]);
   const corrections = useMemo(() => data?.corrections ?? [], [data]);
   const registers = useMemo(() => data?.registers ?? [], [data]);
@@ -354,10 +410,6 @@ export function AdminPortal() {
     detail: string,
     action: () => void | Promise<void>,
   ) => {
-    if (isTeacherView) {
-      setToastMessage('Switch to Administrator role to perform sensitive governance actions.');
-      return;
-    }
     setMfaPending({ action: { title, permissionKey, detail }, confirm: action });
   };
 
@@ -658,10 +710,15 @@ export function AdminPortal() {
     for (const doc of updated.documents) {
       const old = prev.documents.find((d) => d.id === doc.id);
       if (!old) {
+        let storagePath = doc.storagePath;
+        if (doc.file) {
+          storagePath = await uploadStudentDocumentFile(schoolId, updated.id, doc.file);
+        }
         await adminUploadDocument({
           schoolId,
           studentId: updated.id,
           docType: DOC_TYPE_TO_DB[doc.type] ?? 'document',
+          ...(storagePath ? { storagePath } : {}),
           title: doc.title,
           visibility: DOC_VIS_TO_DB[doc.visibility] ?? 'staff',
           ...(toIsoDate(doc.expiryDate) ? { expiresOn: toIsoDate(doc.expiryDate)! } : {}),
@@ -1066,10 +1123,10 @@ export function AdminPortal() {
         tab: 'Academics',
       });
     }
-    return list;
-  }, [marksSubmissions, linkQueue, corrections, roleRequests, attendanceCorrections]);
+    return list.map((a) => ({ ...a, unread: !readAlertIds.includes(a.id) }));
+  }, [marksSubmissions, linkQueue, corrections, roleRequests, attendanceCorrections, readAlertIds]);
 
-  const unreadAlertsCount = alerts.length;
+  const unreadAlertsCount = alerts.filter((a) => a.unread).length;
   const openImportsCount = termClosing.find((t) => /import/i.test(t.label))?.status === 'Done' ? 0 : 0;
 
   // -------------------------------------------------------------------------
@@ -1101,11 +1158,7 @@ export function AdminPortal() {
         schoolName={settings.schoolName}
         currentTermLabel={currentTermLabel}
         activeRole={activeRole}
-        onSwitchRole={(role) => {
-          setActiveRole(role);
-          audit('Users & Roles', 'Switched Active Role View', `Console preview set to ${role}`);
-          setToastMessage(`Switched console view to ${role}`);
-        }}
+        onSwitchRole={handleSwitchRole}
         onSelectTab={(tab) => handleNavigate(tab)}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}
@@ -1128,26 +1181,6 @@ export function AdminPortal() {
       />
 
       <div className="w-full px-3 sm:px-4 lg:px-5 py-4 sm:py-5 overflow-x-clip">
-        {isTeacherView && (
-          <div className="mb-4 px-4 py-2.5 rounded-xl bg-[#FEF3C7] border border-[#FCD34D] text-[#92400E] text-[12.5px] flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-2 font-medium">
-              <ShieldAlert className="w-4 h-4 shrink-0" />
-              Viewing console in <strong>Subject Teacher</strong> scope — admin approvals, exports,
-              and term locks are disabled.
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveRole('Administrator');
-                setToastMessage('Restored Administrator role');
-              }}
-              className="px-3 py-1 rounded-lg bg-[#92400E] text-white text-[11.5px] font-medium cursor-pointer"
-            >
-              Restore Administrator View
-            </button>
-          </div>
-        )}
-
         <nav
           aria-label="Mobile School Navigation"
           className="flex lg:hidden items-center gap-4 overflow-x-auto border-b border-[#E4E7EC] mb-4 -mx-1 px-1"
@@ -1202,56 +1235,54 @@ export function AdminPortal() {
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <div className="relative" ref={roleRef}>
-              <button
-                type="button"
-                onClick={() => setRoleMenuOpen((v) => !v)}
-                title="Switch active role view"
-                className={`h-9 px-3 rounded-lg border text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  activeRole === 'Administrator'
-                    ? 'bg-white border-[#E4E7EC] hover:bg-[#F8F9FC] text-[#0F172A]'
-                    : 'bg-[#FEF3C7] border-[#FCD34D] text-[#92400E]'
-                }`}
-              >
-                <Shield
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    activeRole === 'Administrator' ? 'text-[#5B3DF5]' : 'text-[#B45309]'
-                  }`}
-                />
-                <span>{activeRole}</span>
-                <ChevronDown className="w-3.5 h-3.5 text-[#64748B]" />
-              </button>
+              {heldRoles.length > 1 ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setRoleMenuOpen((v) => !v)}
+                    title="Switch active school role"
+                    className="h-9 px-3 rounded-lg border bg-white border-[#E4E7EC] hover:bg-[#F8F9FC] text-[#0F172A] text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Shield className="w-3.5 h-3.5 shrink-0 text-[#5B3DF5]" />
+                    <span>{activeRole}</span>
+                    <ChevronDown className="w-3.5 h-3.5 text-[#64748B]" />
+                  </button>
 
-              {roleMenuOpen && (
-                <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-64 bg-white rounded-xl border border-[#E4E7EC] shadow-lg p-1.5 z-40 space-y-0.5">
-                  <p className="px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
-                    Active Role View
-                  </p>
-                  {(
-                    [
-                      { role: 'Administrator' as const, desc: 'Whole-school governance & MFA step-up' },
-                      { role: 'Subject Teacher' as const, desc: 'Restricted preview' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.role}
-                      type="button"
-                      onClick={() => {
-                        setActiveRole(opt.role);
-                        audit('Users & Roles', 'Switched Active Role View', `Console preview set to ${opt.role}`);
-                        setToastMessage(`Switched console view to ${opt.role}`);
-                        setRoleMenuOpen(false);
-                      }}
-                      className={`w-full px-2.5 py-2 rounded-lg text-left flex items-start justify-between gap-2 transition-colors cursor-pointer ${
-                        activeRole === opt.role ? 'bg-[#F3F4F8]' : 'hover:bg-[#F8F9FC]'
-                      }`}
-                    >
-                      <div>
-                        <p className="text-[12.5px] font-semibold text-[#0F172A]">{opt.role}</p>
-                        <p className="text-[11px] text-[#64748B]">{opt.desc}</p>
-                      </div>
-                      {activeRole === opt.role && <Check className="w-4 h-4 text-[#5B3DF5] shrink-0 mt-0.5" />}
-                    </button>
-                  ))}
+                  {roleMenuOpen && (
+                    <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-64 bg-white rounded-xl border border-[#E4E7EC] shadow-lg p-1.5 z-40 space-y-0.5">
+                      <p className="px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
+                        Switch School Role
+                      </p>
+                      {heldRoles.map((opt) => (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => {
+                            setRoleMenuOpen(false);
+                            handleSwitchRole(opt.key);
+                          }}
+                          className={`w-full px-2.5 py-2 rounded-lg text-left flex items-start justify-between gap-2 transition-colors cursor-pointer ${
+                            opt.name === activeRole ? 'bg-[#F3F4F8]' : 'hover:bg-[#F8F9FC]'
+                          }`}
+                        >
+                          <div>
+                            <p className="text-[12.5px] font-semibold text-[#0F172A]">{opt.name}</p>
+                            <p className="text-[11px] text-[#64748B]">
+                              {opt.key === 'administrator' ? 'Active portal' : 'Open role workspace'}
+                            </p>
+                          </div>
+                          {opt.name === activeRole && (
+                            <Check className="w-4 h-4 text-[#5B3DF5] shrink-0 mt-0.5" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="h-9 px-3 rounded-lg border bg-white border-[#E4E7EC] text-[#0F172A] text-[12.5px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+                  <Shield className="w-3.5 h-3.5 shrink-0 text-[#5B3DF5]" />
+                  <span>{activeRole}</span>
                 </div>
               )}
             </div>
@@ -2517,7 +2548,10 @@ export function AdminPortal() {
       <SchoolNotificationsPopover
         open={notificationsOpen}
         items={alerts}
-        onMarkAllRead={() => setToastMessage('All alerts marked as read')}
+        onMarkAllRead={() => {
+          setReadAlertIds(alerts.map((a) => a.id));
+          setToastMessage('All alerts marked as read');
+        }}
         onClose={() => setNotificationsOpen(false)}
         onNavigate={handleNavigate}
       />
@@ -2530,12 +2564,28 @@ export function AdminPortal() {
         activeRole={activeRole}
         activeSessions={activeSessions}
         onEndSession={(sessionId) => {
-          audit('Users & Roles', 'Ended Device Session', `Terminated session ${sessionId}`, true);
-          setToastMessage('Ended device session');
+          void getSupabase()
+            .auth.signOut({ scope: 'others' })
+            .then(async () => {
+              audit('Users & Roles', 'Ended Device Session', `Terminated other sessions (from ${sessionId})`, true);
+              await refresh();
+              setToastMessage('Ended secondary device sessions');
+            })
+            .catch((err) => setToastMessage(err instanceof Error ? err.message : 'Failed to end session'));
         }}
         onEndOtherSessions={() => {
-          audit('Users & Roles', 'Ended Other Device Sessions', 'Signed out all secondary devices', true);
-          setToastMessage('Ended all other active devices');
+          void getSupabase()
+            .auth.signOut({ scope: 'others' })
+            .then(async () => {
+              audit('Users & Roles', 'Ended Other Device Sessions', 'Signed out all secondary devices', true);
+              await refresh();
+              setToastMessage('Ended all other active devices');
+            })
+            .catch((err) => setToastMessage(err instanceof Error ? err.message : 'Failed to end sessions'));
+        }}
+        onMfaVerified={() => {
+          void queryClient.invalidateQueries({ queryKey: ['permissions'] });
+          void refresh();
         }}
         onClose={() => setProfileOpen(false)}
         onNavigate={handleNavigate}
@@ -2548,11 +2598,8 @@ export function AdminPortal() {
         schoolName={settings.schoolName}
         userName={userName}
         activeRole={activeRole}
-        onSwitchRole={(role) => {
-          setActiveRole(role);
-          audit('Users & Roles', 'Switched Active Role View', `Console preview set to ${role}`);
-          setToastMessage(`Switched console view to ${role}`);
-        }}
+        heldRoles={heldRoles}
+        onSwitchRole={handleSwitchRole}
         onClose={() => setDrawerOpen(false)}
         onSelectTab={(tab) => handleNavigate(tab)}
         onLogout={handleSecureLogout}
@@ -2563,6 +2610,7 @@ export function AdminPortal() {
         onClose={() => setMfaPending(null)}
         onVerify={async (code) => {
           await verifyTotpCode(code);
+          await queryClient.invalidateQueries({ queryKey: ['permissions'] });
           const confirm = mfaPending?.confirm;
           const title = mfaPending?.action.title ?? '';
           const perm = mfaPending?.action.permissionKey ?? '';

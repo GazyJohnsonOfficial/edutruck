@@ -26,6 +26,7 @@ import {
   type SubjectPerformanceRow,
 } from '@edutrack/api-client';
 import { useActiveSchool } from '../../../lib/active-school';
+import { usePermissions } from '../../permissions/use-permissions';
 import type {
   ApprovalCategory,
   ApprovalRequest,
@@ -337,6 +338,8 @@ export interface LiveDirectorData {
 
 export function useDirectorData(): LiveDirectorData {
   const schoolId = useActiveSchool((s) => s.schoolId);
+  const { permissions } = usePermissions();
+  const canViewAudit = permissions.has('audit.view');
   const enabled = !!schoolId;
 
   const kpis = useQuery({
@@ -356,7 +359,7 @@ export function useDirectorData(): LiveDirectorData {
   const audit = useQuery({
     queryKey: ['director', 'audit', schoolId],
     queryFn: () => auditFeed(schoolId!, { limit: 100 }),
-    enabled,
+    enabled: enabled && canViewAudit,
     retry: false,
     staleTime: 60_000,
   });

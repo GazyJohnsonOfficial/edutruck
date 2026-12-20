@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment -- verbatim reference port, see below */
 // @ts-nocheck - verbatim port of reference admin UI (was compiled without strict mode)
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { getSupabase } from '@edutrack/api-client';
 import {
   BookOpenCheck,
   Check,
@@ -220,6 +221,7 @@ export function UserProfileDropdown({
   activeSessions,
   onEndSession,
   onEndOtherSessions,
+  onMfaVerified,
   onClose,
   onNavigate,
   onLogout,
@@ -232,13 +234,106 @@ export function UserProfileDropdown({
   activeSessions: ActiveUserSession[];
   onEndSession: (sessionId: string) => void;
   onEndOtherSessions: () => void;
+  onMfaVerified?: () => void;
   onClose: () => void;
   onNavigate: (tab: SchoolNavTab, subSection?: string) => void;
   onLogout: () => void;
 }) {
+  const [hasTotp, setHasTotp] = useState<boolean | null>(null);
+  const [aal, setAal] = useState<'aal1' | 'aal2'>('aal1');
+  const [enrollSecret, setEnrollSecret] = useState<string | null>(null);
+  const [enrollFactorId, setEnrollFactorId] = useState<string | null>(null);
+  const [totpCode, setTotpCode] = useState('');
+  const [mfaMsg, setMfaMsg] = useState<string | null>(null);
+  const [mfaBusy, setMfaBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    const supabase = getSupabase();
+    void supabase.auth.getSession().then(({ data }) => {
+      if (cancelled) return;
+      try {
+        const token = data.session?.access_token ?? '';
+        const payload = JSON.parse(atob(token.split('.')[1] ?? '')) as { aal?: string };
+        setAal(payload.aal === 'aal2' ? 'aal2' : 'aal1');
+      } catch {
+        setAal('aal1');
+      }
+    });
+    void supabase.auth.mfa
+      .listFactors()
+      .then(({ data }) => {
+        if (!cancelled) setHasTotp((data?.totp?.length ?? 0) > 0);
+      })
+      .catch(() => {
+        if (!cancelled) setHasTotp(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
   if (!open) return null;
 
-  const mySessions = activeSessions.filter((s) => s.userId === 'u-1');
+  const mySessions = activeSessions;
+
+  const handleStartEnroll = async () => {
+    setMfaBusy(true);
+    setMfaMsg(null);
+    try {
+      const { data, error } = await getSupabase().auth.mfa.enroll({
+        factorType: 'totp',
+        friendlyName: 'Authenticator App',
+      });
+      if (error || !data) throw error ?? new Error('Unable to start MFA enrollment');
+      setEnrollFactorId(data.id);
+      setEnrollSecret(data.totp.secret);
+    } catch (err) {
+      setMfaMsg(err instanceof Error ? err.message : 'Unable to start MFA enrollment');
+    } finally {
+      setMfaBusy(false);
+    }
+  };
+
+  const handleVerifyTotp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = totpCode.trim();
+    if (!/^\d{6}$/.test(cleaned)) {
+      setMfaMsg('Enter a valid 6-digit code.');
+      return;
+    }
+    setMfaBusy(true);
+    setMfaMsg(null);
+    try {
+      const supabase = getSupabase();
+      let factorId = enrollFactorId;
+      if (!factorId) {
+        const { data: factors } = await supabase.auth.mfa.listFactors();
+        factorId = factors?.totp?.[0]?.id ?? null;
+      }
+      if (!factorId) throw new Error('No authenticator factor found.');
+      const { data: ch, error: chErr } = await supabase.auth.mfa.challenge({ factorId });
+      if (chErr || !ch) throw chErr ?? new Error('Challenge failed');
+      const { error: vErr } = await supabase.auth.mfa.verify({
+        factorId,
+        challengeId: ch.id,
+        code: cleaned,
+      });
+      if (vErr) throw vErr;
+      setHasTotp(true);
+      setAal('aal2');
+      setEnrollSecret(null);
+      setEnrollFactorId(null);
+      setTotpCode('');
+      setMfaMsg('Session elevated to MFA verified (aal2).');
+      onMfaVerified?.();
+    } catch (err) {
+      setMfaMsg(err instanceof Error ? err.message : 'Verification failed.');
+    } finally {
+      setMfaBusy(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-40" onClick={onClose}>
@@ -270,7 +365,7 @@ export function UserProfileDropdown({
             </div>
             <p className="text-[12px] text-[#6B7280] truncate">{userEmail ?? ''}</p>
             <p className="text-[11px] text-[#4B5563] mt-1 truncate">
-              {schoolName} · {activeRole === 'Administrator' ? 'Whole School' : 'Grade 8B Computing'}
+              {schoolName} · Whole School
             </p>
           </div>
         </div>
@@ -280,17 +375,15 @@ export function UserProfileDropdown({
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11.5px] font-semibold text-[#374151] inline-flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-[#6C47FF]" />
-              Active Sessions ({mySessions.length})
+              Current Session ({mySessions.length})
             </span>
-            {mySessions.some((s) => !s.current) && (
-              <button
-                type="button"
-                onClick={onEndOtherSessions}
-                className="text-[11px] font-medium text-[#E11D48] hover:underline cursor-pointer"
-              >
-                End other devices
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={onEndOtherSessions}
+              className="text-[11px] font-medium text-[#E11D48] hover:underline cursor-pointer"
+            >
+              Sign out other devices
+            </button>
           </div>
 
           <div className="space-y-1.5">
@@ -321,6 +414,69 @@ export function UserProfileDropdown({
               </div>
             ))}
           </div>
+        </div>
+
+        {/* MFA (TOTP) Enrollment & Elevation */}
+        <div className="rounded-[14px] bg-[#F4F5F8] p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11.5px] font-semibold text-[#374151] inline-flex items-center gap-1.5">
+              <KeyRound className="w-3.5 h-3.5 text-[#6C47FF]" />
+              Two-Factor Auth (TOTP)
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                aal === 'aal2'
+                  ? 'bg-[#ECFDF5] text-[#059669]'
+                  : 'bg-[#FEF3C7] text-[#92400E]'
+              }`}
+            >
+              {aal === 'aal2' ? 'Verified (aal2)' : 'Standard (aal1)'}
+            </span>
+          </div>
+
+          {aal !== 'aal2' && (
+            <div className="space-y-2">
+              {hasTotp === false && !enrollSecret && (
+                <button
+                  type="button"
+                  disabled={mfaBusy}
+                  onClick={() => void handleStartEnroll()}
+                  className="w-full py-1.5 px-3 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] text-white text-[11.5px] font-medium cursor-pointer"
+                >
+                  {mfaBusy ? 'Starting…' : 'Set Up Authenticator (TOTP)'}
+                </button>
+              )}
+              {enrollSecret && (
+                <div className="space-y-1 text-[11px] text-[#374151]">
+                  <p>Add secret key to your authenticator app:</p>
+                  <code className="block px-2 py-1 rounded bg-white border border-[#E2E4EC] font-mono break-all select-all">
+                    {enrollSecret}
+                  </code>
+                </div>
+              )}
+              {(hasTotp === true || enrollSecret) && (
+                <form onSubmit={(e) => void handleVerifyTotp(e)} className="flex gap-1.5">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="6-digit code"
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ''))}
+                    className="flex-1 px-2.5 py-1 rounded-lg bg-white border border-[#E2E4EC] text-[12px] font-mono tracking-widest"
+                  />
+                  <button
+                    type="submit"
+                    disabled={mfaBusy}
+                    className="px-3 py-1 rounded-lg bg-[#5B3DF5] text-white text-[11.5px] font-medium cursor-pointer"
+                  >
+                    {mfaBusy ? '…' : 'Verify'}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+          {mfaMsg && <p className="text-[11px] text-[#4B5563]">{mfaMsg}</p>}
         </div>
 
         {/* Account & Console Navigation */}
@@ -620,6 +776,7 @@ export function MobileNavDrawer({
   schoolName,
   userName,
   activeRole,
+  heldRoles,
   onSwitchRole,
   onClose,
   onSelectTab,
@@ -630,7 +787,8 @@ export function MobileNavDrawer({
   schoolName: string;
   userName?: string | undefined;
   activeRole: ActiveConsoleRole;
-  onSwitchRole: (role: ActiveConsoleRole) => void;
+  heldRoles: { key: string; name: string }[];
+  onSwitchRole: (roleKey: string) => void;
   onClose: () => void;
   onSelectTab: (tab: SchoolNavTab) => void;
   onLogout: () => void;
@@ -668,14 +826,23 @@ export function MobileNavDrawer({
 
           <div className="mt-3 p-2.5 rounded-[14px] bg-[#F4F5F8] flex items-center justify-between gap-2">
             <span className="text-[11.5px] font-medium text-[#4B5563]">Role:</span>
-            <select
-              value={activeRole}
-              onChange={(e) => onSwitchRole(e.target.value as ActiveConsoleRole)}
-              className="px-2.5 py-1 rounded-full bg-white text-[11.5px] font-semibold text-[#111827]"
-            >
-              <option value="Administrator">Administrator</option>
-              <option value="Subject Teacher">Subject Teacher</option>
-            </select>
+            {heldRoles.length > 1 ? (
+              <select
+                value={heldRoles.find((r) => r.name === activeRole)?.key ?? heldRoles[0]?.key ?? 'administrator'}
+                onChange={(e) => onSwitchRole(e.target.value)}
+                className="px-2.5 py-1 rounded-full bg-white text-[11.5px] font-semibold text-[#111827]"
+              >
+                {heldRoles.map((r) => (
+                  <option key={r.key} value={r.key}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="px-2.5 py-1 rounded-full bg-white text-[11.5px] font-semibold text-[#111827]">
+                {activeRole}
+              </span>
+            )}
           </div>
 
           <nav className="mt-3 space-y-1.5">

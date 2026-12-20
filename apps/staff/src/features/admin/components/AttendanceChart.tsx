@@ -87,7 +87,7 @@ export function AttendanceChart({
 
   const activePoint = points[activeIndex] ?? points[0];
   const tooltipOnLeft = activeIndex >= points.length - 2;
-  const tooltipLeftPct = (activePoint.x / width) * 100;
+  const tooltipLeftPct = activePoint ? (activePoint.x / width) * 100 : 0;
 
   const showAtt = series === 'both' || series === 'attendance';
   const showMarks = series === 'both' || series === 'marks';
@@ -185,162 +185,175 @@ export function AttendanceChart({
         </span>
       </div>
 
-      <div className="relative w-full select-none">
-        <svg
-          viewBox={`0 0 ${width} ${height}`}
-          className="w-full h-auto max-h-[300px] overflow-visible"
-          role="img"
-          aria-label="Attendance and marks submission trend chart"
-          onMouseLeave={() => setHoveredIndex(null)}
-        >
-          <defs>
-            <linearGradient id="schAttGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#0284C7" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="#0284C7" stopOpacity="0.0" />
-            </linearGradient>
-            <linearGradient id="schMarksGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#5B3DF5" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="#5B3DF5" stopOpacity="0.0" />
-            </linearGradient>
-          </defs>
-
-          {yTicks.map((tick) => {
-            const y = padTop + (1 - tick / 100) * plotHeight;
-            return (
-              <g key={tick}>
-                <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#F1F3F6" strokeWidth="1" />
-                <text x={0} y={y + 4} fill="#64748B" fontSize="11" fontWeight="500" className="tabular-nums">
-                  {tick}%
-                </text>
-              </g>
-            );
-          })}
-
-          {/* 95% Attendance Target Benchmark */}
-          <line
-            x1={padLeft}
-            y1={targetY}
-            x2={width - padRight}
-            y2={targetY}
-            stroke="#10B981"
-            strokeWidth="1.2"
-            strokeDasharray="4 4"
-            opacity="0.8"
-          />
-
-          {showAtt && (
-            <>
-              <path d={attAreaPath} fill="url(#schAttGrad)" />
-              <path d={attLinePath} fill="none" stroke="#0284C7" strokeWidth="2.1" />
-            </>
-          )}
-
-          {showMarks && (
-            <>
-              <path d={marksAreaPath} fill="url(#schMarksGrad)" />
-              <path d={marksLinePath} fill="none" stroke="#5B3DF5" strokeWidth="2.2" />
-            </>
-          )}
-
-          <line
-            x1={activePoint.x}
-            y1={padTop}
-            x2={activePoint.x}
-            y2={padTop + plotHeight}
-            stroke="#CBD5E1"
-            strokeWidth="1.25"
-            strokeDasharray="3 3"
-          />
-
-          {showAtt && (
-            <circle cx={activePoint.x} cy={activePoint.yAtt} r="4.5" fill="#0284C7" stroke="#FFFFFF" strokeWidth="2" />
-          )}
-          {showMarks && (
-            <circle cx={activePoint.x} cy={activePoint.yMarks} r="4.5" fill="#5B3DF5" stroke="#FFFFFF" strokeWidth="2" />
-          )}
-
-          {points.map((pt, idx) => (
-            <text
-              key={pt.label}
-              x={pt.x}
-              y={height - 6}
-              textAnchor="middle"
-              fill={idx === activeIndex ? '#0F172A' : '#64748B'}
-              fontSize="11.5"
-              fontWeight={idx === activeIndex ? '600' : '500'}
-            >
-              {pt.label}
-            </text>
-          ))}
-
-          {points.map((pt, idx) => {
-            const step = points.length > 1 ? plotWidth / (points.length - 1) : plotWidth;
-            const rectX = idx === 0 ? padLeft : pt.x - step / 2;
-            const rectW = idx === 0 || idx === points.length - 1 ? step / 2 : step;
-            return (
-              <rect
-                key={`hit-${pt.label}`}
-                x={rectX}
-                y={padTop}
-                width={rectW}
-                height={plotHeight + padBottom}
-                fill="transparent"
-                className="cursor-pointer"
-                onMouseEnter={() => setHoveredIndex(idx)}
-                onClick={() => setHoveredIndex(idx)}
-              />
-            );
-          })}
-        </svg>
-
-        <div
-          style={{
-            left: `${tooltipLeftPct}%`,
-            transform: tooltipOnLeft ? 'translate(-108%, -50%)' : 'translate(12%, -50%)',
-            top: '48%',
-          }}
-          className="hidden sm:block pointer-events-none absolute z-10 bg-white rounded-xl px-3.5 py-2.5 border border-[#E4E7EC] shadow-md min-w-[164px] transition-all duration-150"
-        >
-          <p className="text-[12px] font-semibold text-[#0F172A] pb-1 mb-1.5 border-b border-[#F1F3F6]">
-            {activePoint.fullName}
+      {!activePoint ? (
+        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E4E7EC] bg-[#F9FAFB] py-12 px-4 text-center">
+          <p className="text-[13px] font-medium text-[#475569]">
+            No attendance or marks activity recorded for this range yet.
           </p>
-          {showAtt && (
-            <div className="flex items-center justify-between gap-3 text-[11.5px] text-[#475569] mb-1">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-0.5 rounded-full bg-[#0284C7] shrink-0" />
-                Attendance
-              </span>
-              <span className="font-semibold text-[#0F172A] tabular-nums">
-                {activePoint.attendancePct}%
-              </span>
-            </div>
-          )}
-          {showMarks && (
-            <div className="flex items-center justify-between gap-3 text-[11.5px] text-[#475569]">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-0.5 rounded-full bg-[#5B3DF5] shrink-0" />
-                Marks
-              </span>
-              <span className="font-semibold text-[#0F172A] tabular-nums">
-                {activePoint.marksPct}%
-              </span>
-            </div>
-          )}
+          <p className="mt-1 text-[12px] text-[#64748B]">
+            Daily attendance registers and mark submissions will appear here once recorded.
+          </p>
         </div>
-      </div>
+      ) : (
+        <>
+          <div className="relative w-full select-none">
+            <svg
+              viewBox={`0 0 ${width} ${height}`}
+              className="w-full h-auto max-h-[300px] overflow-visible"
+              role="img"
+              aria-label="Attendance and marks submission trend chart"
+              onMouseLeave={() => setHoveredIndex(null)}
+            >
+              <defs>
+                <linearGradient id="schAttGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#0284C7" stopOpacity="0.18" />
+                  <stop offset="100%" stopColor="#0284C7" stopOpacity="0.0" />
+                </linearGradient>
+                <linearGradient id="schMarksGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#5B3DF5" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="#5B3DF5" stopOpacity="0.0" />
+                </linearGradient>
+              </defs>
 
-      {/* Compact tap readout for small mobile viewports */}
-      <div className="sm:hidden mt-3 px-3 py-2 rounded-lg bg-[#F6F7FA] border border-[#E4E7EC] flex flex-wrap items-center justify-between gap-2 text-[12px]">
-        <span className="font-semibold text-[#0F172A]">{activePoint.fullName}</span>
-        <div className="flex items-center gap-3 tabular-nums text-[#475569]">
-          {showAtt && (
-            <span className="text-[#0284C7] font-medium">Att: {activePoint.attendancePct}%</span>
-          )}
-          {showMarks && (
-            <span className="text-[#5B3DF5] font-medium">Marks: {activePoint.marksPct}%</span>
-          )}
-        </div>
-      </div>
+              {yTicks.map((tick) => {
+                const y = padTop + (1 - tick / 100) * plotHeight;
+                return (
+                  <g key={tick}>
+                    <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#F1F3F6" strokeWidth="1" />
+                    <text x={0} y={y + 4} fill="#64748B" fontSize="11" fontWeight="500" className="tabular-nums">
+                      {tick}%
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* 95% Attendance Target Benchmark */}
+              <line
+                x1={padLeft}
+                y1={targetY}
+                x2={width - padRight}
+                y2={targetY}
+                stroke="#10B981"
+                strokeWidth="1.2"
+                strokeDasharray="4 4"
+                opacity="0.8"
+              />
+
+              {showAtt && (
+                <>
+                  <path d={attAreaPath} fill="url(#schAttGrad)" />
+                  <path d={attLinePath} fill="none" stroke="#0284C7" strokeWidth="2.1" />
+                </>
+              )}
+
+              {showMarks && (
+                <>
+                  <path d={marksAreaPath} fill="url(#schMarksGrad)" />
+                  <path d={marksLinePath} fill="none" stroke="#5B3DF5" strokeWidth="2.2" />
+                </>
+              )}
+
+              <line
+                x1={activePoint.x}
+                y1={padTop}
+                x2={activePoint.x}
+                y2={padTop + plotHeight}
+                stroke="#CBD5E1"
+                strokeWidth="1.25"
+                strokeDasharray="3 3"
+              />
+
+              {showAtt && (
+                <circle cx={activePoint.x} cy={activePoint.yAtt} r="4.5" fill="#0284C7" stroke="#FFFFFF" strokeWidth="2" />
+              )}
+              {showMarks && (
+                <circle cx={activePoint.x} cy={activePoint.yMarks} r="4.5" fill="#5B3DF5" stroke="#FFFFFF" strokeWidth="2" />
+              )}
+
+              {points.map((pt, idx) => (
+                <text
+                  key={pt.label}
+                  x={pt.x}
+                  y={height - 6}
+                  textAnchor="middle"
+                  fill={idx === activeIndex ? '#0F172A' : '#64748B'}
+                  fontSize="11.5"
+                  fontWeight={idx === activeIndex ? '600' : '500'}
+                >
+                  {pt.label}
+                </text>
+              ))}
+
+              {points.map((pt, idx) => {
+                const step = points.length > 1 ? plotWidth / (points.length - 1) : plotWidth;
+                const rectX = idx === 0 ? padLeft : pt.x - step / 2;
+                const rectW = idx === 0 || idx === points.length - 1 ? step / 2 : step;
+                return (
+                  <rect
+                    key={`hit-${pt.label}`}
+                    x={rectX}
+                    y={padTop}
+                    width={rectW}
+                    height={plotHeight + padBottom}
+                    fill="transparent"
+                    className="cursor-pointer"
+                    onMouseEnter={() => setHoveredIndex(idx)}
+                    onClick={() => setHoveredIndex(idx)}
+                  />
+                );
+              })}
+            </svg>
+
+            <div
+              style={{
+                left: `${tooltipLeftPct}%`,
+                transform: tooltipOnLeft ? 'translate(-108%, -50%)' : 'translate(12%, -50%)',
+                top: '48%',
+              }}
+              className="hidden sm:block pointer-events-none absolute z-10 bg-white rounded-xl px-3.5 py-2.5 border border-[#E4E7EC] shadow-md min-w-[164px] transition-all duration-150"
+            >
+              <p className="text-[12px] font-semibold text-[#0F172A] pb-1 mb-1.5 border-b border-[#F1F3F6]">
+                {activePoint.fullName}
+              </p>
+              {showAtt && (
+                <div className="flex items-center justify-between gap-3 text-[11.5px] text-[#475569] mb-1">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2 h-0.5 rounded-full bg-[#0284C7] shrink-0" />
+                    Attendance
+                  </span>
+                  <span className="font-semibold text-[#0F172A] tabular-nums">
+                    {activePoint.attendancePct}%
+                  </span>
+                </div>
+              )}
+              {showMarks && (
+                <div className="flex items-center justify-between gap-3 text-[11.5px] text-[#475569]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2 h-0.5 rounded-full bg-[#5B3DF5] shrink-0" />
+                    Marks
+                  </span>
+                  <span className="font-semibold text-[#0F172A] tabular-nums">
+                    {activePoint.marksPct}%
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Compact tap readout for small mobile viewports */}
+          <div className="sm:hidden mt-3 px-3 py-2 rounded-lg bg-[#F6F7FA] border border-[#E4E7EC] flex flex-wrap items-center justify-between gap-2 text-[12px]">
+            <span className="font-semibold text-[#0F172A]">{activePoint.fullName}</span>
+            <div className="flex items-center gap-3 tabular-nums text-[#475569]">
+              {showAtt && (
+                <span className="text-[#0284C7] font-medium">Att: {activePoint.attendancePct}%</span>
+              )}
+              {showMarks && (
+                <span className="text-[#5B3DF5] font-medium">Marks: {activePoint.marksPct}%</span>
+              )}
+            </div>
+          </div>
+        </>
+      )}
     </section>
   );
 }

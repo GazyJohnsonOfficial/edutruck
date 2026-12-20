@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   createChangeRequest,
@@ -9,6 +10,7 @@ import {
   decideMarkCorrection,
   decideRefund,
   delegateApprovalItem,
+  getSupabase,
   logReportExport,
   markNotificationRead,
   deleteNotification,
@@ -247,12 +249,6 @@ function loadInitialState(): { data: PersistedState; corrupted: boolean } {
   }
 }
 
-const CrashPreviewWidget: React.FC = () => {
-  throw new Error(
-    'Simulated widget render failure: Whole-school telemetry stream disconnected (ERR_EDU_503).'
-  );
-};
-
 const SPAN_CLASS_MAP: Record<BentoWidgetSpan, string> = {
   half: 'lg:col-span-6',
   wide: 'lg:col-span-7',
@@ -280,7 +276,6 @@ export default function App() {
   );
   const [syncError, setSyncError] = useState<boolean>(false);
   const [retryingSync, setRetryingSync] = useState<boolean>(false);
-  const [testBoundaryCrash, setTestBoundaryCrash] = useState<boolean>(false);
 
   const [activeNav, setActiveNav] = useState<TopNavTab>('Executive');
   const [governanceTab, setGovernanceTab] = useState<GovernanceSubTab>('Approvals');
@@ -320,6 +315,7 @@ export default function App() {
   const account = useAccountData();
   const activeSchoolId = useActiveSchool((s) => s.schoolId);
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const refreshLiveData = () =>
     queryClient.invalidateQueries({ queryKey: ['director'] });
 
@@ -385,17 +381,23 @@ export default function App() {
 
   const handleRetrySync = () => {
     setRetryingSync(true);
-    setTimeout(() => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setRetryingSync(false);
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        setIsOffline(true);
-        showToast('Still offline — unable to reconnect', 'error');
-      } else {
+      setIsOffline(true);
+      showToast('Still offline — unable to reconnect', 'error');
+      return;
+    }
+    void refreshLiveData()
+      .then(() => {
         setIsOffline(false);
         setSyncError(false);
         showToast('School telemetry feed reconnected');
-      }
-    }, 650);
+      })
+      .catch(() => {
+        setSyncError(true);
+        showToast('Unable to reconnect to school telemetry', 'error');
+      })
+      .finally(() => setRetryingSync(false));
   };
 
   const appendAuditEntry = (
@@ -530,30 +532,6 @@ export default function App() {
       approvals: prev.approvals.map((a) =>
         a.id === req.id ? { ...a, status: decision } : a
       ),
-      expenses:
-        decision === 'Approved' && (req.id === 'apr-101' || req.id === 'apr-102')
-          ? prev.expenses.map((exp) =>
-              (req.id === 'apr-101' && exp.id === 'exp-1') ||
-              (req.id === 'apr-102' && exp.id === 'exp-3')
-                ? { ...exp, status: 'Settled' as const }
-                : exp
-            )
-          : prev.expenses,
-      discountRefunds:
-        decision === 'Approved' && (req.id === 'apr-103' || req.id === 'apr-107')
-          ? prev.discountRefunds.map((dr) =>
-              (req.id === 'apr-103' && dr.id === 'dr-2') ||
-              (req.id === 'apr-107' && dr.id === 'dr-1')
-                ? { ...dr, status: 'Approved' as const }
-                : dr
-            )
-          : prev.discountRefunds,
-      classes:
-        decision === 'Approved' && req.id === 'apr-108'
-          ? prev.classes.map((cls) =>
-              cls.id === 'cls-11a' ? { ...cls, reportStatus: 'Published' as const } : cls
-            )
-          : prev.classes,
       auditLogs: [audit, ...prev.auditLogs],
     }));
     showToast(
@@ -828,12 +806,6 @@ export default function App() {
           classes: prev.classes.map((c) =>
             c.id === cls.id ? { ...c, reportStatus: 'Published' } : c
           ),
-          approvals:
-            cls.id === 'cls-11a'
-              ? prev.approvals.map((a) =>
-                  a.id === 'apr-108' ? { ...a, status: 'Approved' } : a
-                )
-              : prev.approvals,
           auditLogs: [audit, ...prev.auditLogs],
         }));
         showToast(`Published report cards for ${cls.className}`);
@@ -1062,48 +1034,25 @@ export default function App() {
     subject: string;
     body: string;
   }) => {
-    if (activeSchoolId) {
-      const audienceMap = {
-        'All Parents': 'parents',
-        'All Staff': 'staff',
-        'Parents & Staff': 'all',
-      } as const;
-      void sendNotice({
-        audience: audienceMap[payload.audience],
-        subject: payload.subject,
-        body: payload.body,
-      })
-        .then(refreshLiveData)
-        .catch((e) => showToast(e instanceof Error ? e.message : 'Failed to send notice', 'error'));
+    if (!activeSchoolId) {
+      showToast('No active school selected', 'error');
       return;
     }
-    const count =
-      payload.audience === 'All Parents'
-        ? 1140
-        : payload.audience === 'All Staff'
-        ? 94
-        : 1234;
-    const notice: SchoolNotice = {
-      id: `not-${Date.now()}`,
-      audience: payload.audience,
+    const audienceMap = {
+      'All Parents': 'parents',
+      'All Staff': 'staff',
+      'Parents & Staff': 'all',
+    } as const;
+    void sendNotice({
+      audience: audienceMap[payload.audience],
       subject: payload.subject,
       body: payload.body,
-      sentBy: directorProfile.fullName,
-      sentAt: 'Just now',
-      recipientsCount: count,
-    };
-    const audit = appendAuditEntry(
-      `Broadcast school notice to ${payload.audience}: ${payload.subject}`,
-      'Security',
-      'Communications Queue',
-      `Delivered to ${count} recipients`
-    );
-    setState((prev) => ({
-      ...prev,
-      notices: [notice, ...prev.notices],
-      auditLogs: [audit, ...prev.auditLogs],
-    }));
-    showToast(`Notice sent to ${payload.audience}`);
+    })
+      .then(() => {
+        void refreshLiveData();
+        showToast(`Notice sent to ${payload.audience}`);
+      })
+      .catch((e) => showToast(e instanceof Error ? e.message : 'Failed to send notice', 'error'));
   };
 
   const handleSubmitAdminChange = (
@@ -1142,10 +1091,14 @@ export default function App() {
     showToast(`Change request sent to System Administrator`);
   };
 
-  const handleResetDemoData = () => {
-    setState(DEFAULT_STATE);
+  const handleResetWorkspaceLayout = () => {
+    setState((prev) => ({
+      ...prev,
+      showWelcome: true,
+      bentoLayout: DEFAULT_BENTO_LAYOUT,
+    }));
     localStorage.removeItem(STORAGE_KEY);
-    showToast('School director workspace restored to defaults');
+    showToast('Executive workspace layout restored');
   };
 
   const handleLogout = () => {
@@ -1162,7 +1115,7 @@ export default function App() {
     setCommandOpen(false);
     setCustomizeMode(false);
     showToast('Signed out · MFA required to resume');
-    void signOut();
+    void signOut().finally(() => navigate('/login', { replace: true }));
   };
 
   /* ─── Derived Metrics — every figure comes from live RPCs; unresolved
@@ -1511,7 +1464,7 @@ export default function App() {
                 .catch(() => showToast('Could not sync read status', 'error'));
             }
           }}
-          onResetDemoData={handleResetDemoData}
+          onResetLayout={handleResetWorkspaceLayout}
           onOpenCommandPalette={() => setCommandOpen(true)}
           onLogout={handleLogout}
         />
@@ -1546,25 +1499,6 @@ export default function App() {
             onDismiss={() => setStorageError(false)}
           />
         )}
-
-        {/* Simulated Error Boundary Preview */}
-        {testBoundaryCrash && (
-          <div className="mb-5">
-            <ErrorBoundary
-              compact
-              fallbackTitle="Preview: Widget Render Failure"
-              onRetry={() => setTestBoundaryCrash(false)}
-              onResetWorkspace={() => {
-                handleResetDemoData();
-                setTestBoundaryCrash(false);
-              }}
-            >
-              <CrashPreviewWidget />
-            </ErrorBoundary>
-          </div>
-        )}
-
-
 
         {/* Welcome Gesture Strip */}
         {state.showWelcome && activeNav === 'Executive' && (
@@ -1679,7 +1613,7 @@ export default function App() {
         {/* Main Workspace */}
         <ErrorBoundary
           fallbackTitle="Workspace section unavailable"
-          onResetWorkspace={handleResetDemoData}
+          onResetWorkspace={handleResetWorkspaceLayout}
         >
           {activeNav === 'Account' ? (
             <DirectorAccountPage
@@ -1687,13 +1621,22 @@ export default function App() {
               sessions={sessions}
               pendingApprovalsCount={pendingApprovalsCount}
               onRevokeSession={(id) => {
-                setState((p) => ({
-                  ...p,
-                  sessions: p.sessions.filter((s) => s.id !== id),
-                }));
-                showToast('Remote session revoked');
+                void getSupabase()
+                  .auth.signOut({ scope: 'others' })
+                  .then(() => {
+                    setState((p) => ({
+                      ...p,
+                      sessions: p.sessions.filter((s) => s.id !== id),
+                    }));
+                    showToast('Other sessions signed out');
+                  })
+                  .catch(() => showToast('Failed to revoke session', 'error'));
               }}
               onOpenSettingsView={() => setActiveNav('SchoolSettings')}
+              onMfaVerified={() => {
+                void queryClient.invalidateQueries({ queryKey: ['permissions'] });
+                void queryClient.invalidateQueries({ queryKey: ['director'] });
+              }}
               onLogout={handleLogout}
             />
           ) : activeNav === 'SchoolSettings' ? (
@@ -1708,12 +1651,7 @@ export default function App() {
               }
               onRequestAdminChange={(area) => setAdminChangeArea(area)}
               onExportSummary={handleExportOverviewBrief}
-              onSimulateSyncError={() => {
-                setSyncError(true);
-                showToast('Connection sync error simulated', 'error');
-              }}
-              onTriggerTestErrorBoundary={() => setTestBoundaryCrash(true)}
-              onResetWorkspace={handleResetDemoData}
+              onResetLayout={handleResetWorkspaceLayout}
             />
           ) : activeNav === 'Notifications' ? (
             <NotificationsCenterPage
@@ -1887,12 +1825,7 @@ export default function App() {
                   }
                   onRequestAdminChange={(area) => setAdminChangeArea(area)}
                   onExportSummary={handleExportOverviewBrief}
-                  onSimulateSyncError={() => {
-                    setSyncError(true);
-                    showToast('Connection sync error simulated', 'error');
-                  }}
-                  onTriggerTestErrorBoundary={() => setTestBoundaryCrash(true)}
-                  onResetWorkspace={handleResetDemoData}
+                  onResetLayout={handleResetWorkspaceLayout}
                 />
               )}
             </div>
@@ -2057,7 +1990,7 @@ export default function App() {
                             <ErrorBoundary
                               compact
                               fallbackTitle={`Unable to load ${widget.label}`}
-                              onResetWorkspace={handleResetDemoData}
+                              onResetWorkspace={handleResetWorkspaceLayout}
                             >
                               {renderWidgetContent(widget.id)}
                             </ErrorBoundary>
@@ -2108,6 +2041,7 @@ export default function App() {
           setMfaPendingAction(null);
         }}
         onVerified={() => {
+          void queryClient.invalidateQueries({ queryKey: ['permissions'] });
           if (mfaPendingApproval) {
             commitApprovalDecision(mfaPendingApproval, 'Approved');
             setMfaPendingApproval(null);

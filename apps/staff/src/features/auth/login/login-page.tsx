@@ -62,15 +62,8 @@ function loadRememberedDevice(): RememberedDeviceState {
   return { rememberDevice: false, name: '', email: '' };
 }
 
-function maskEmail(rawEmail: string): string {
-  const trimmed = rawEmail.trim();
-  const atIndex = trimmed.indexOf('@');
-  if (atIndex <= 0) return 'y*****y@example.com';
-  const local = trimmed.slice(0, atIndex);
-  const domain = trimmed.slice(atIndex);
-  if (local.length === 1) return `${local}*****${domain}`;
-  if (local.length === 2) return `${local[0]}*****${local[1]}${domain}`;
-  return `${local[0]}*****${local[local.length - 1]}${domain}`;
+function formatDisplayEmail(rawEmail: string): string {
+  return rawEmail.trim();
 }
 
 export function LoginPage() {
@@ -769,7 +762,7 @@ export function LoginPage() {
                               setFeedback(null);
                             }
                           }}
-                          placeholder="Ama Admin"
+                          placeholder="Enter your full name"
                           className={`w-full h-[46px] px-3.5 rounded-[8px] text-[14.5px] text-[#0F172A] placeholder:text-[#94A3B8] border outline-none transition-all duration-150 ${
                             invalidField === 'name'
                               ? 'bg-white border-[#EF4444] shadow-[0_0_0_3px_rgba(239,68,68,0.12)]'
@@ -802,7 +795,7 @@ export function LoginPage() {
                               setFeedback(null);
                             }
                           }}
-                          placeholder="you@school.edu.gh"
+                          placeholder="Enter your school email"
                           className={`w-full h-[46px] px-3.5 rounded-[8px] text-[14.5px] text-[#0F172A] placeholder:text-[#94A3B8] border outline-none transition-all duration-150 ${
                             invalidField === 'email'
                               ? 'bg-white border-[#EF4444] shadow-[0_0_0_3px_rgba(239,68,68,0.12)]'
@@ -1048,10 +1041,16 @@ export function LoginPage() {
                       Verify your sign-in
                     </h1>
                     <p className="mt-1.5 text-[14px] leading-[1.5] text-[#64748B]">
-                      Enter the 6-digit code from your authenticator app for{' '}
-                      <span className="font-semibold text-[#0F172A]">
-                        {maskEmail(email)}
-                      </span>{' '}
+                      Enter the 6-digit code from your authenticator app
+                      {formatDisplayEmail(email) ? (
+                        <>
+                          {' '}
+                          for{' '}
+                          <span className="font-semibold text-[#0F172A]">
+                            {formatDisplayEmail(email)}
+                          </span>
+                        </>
+                      ) : null}{' '}
                       and do not share this code with anyone.
                     </p>
 
@@ -1196,7 +1195,7 @@ export function LoginPage() {
                 <p className="text-[14px] leading-[1.5] text-[#475569]">
                   If that address is registered, a secure password reset link has been sent to{' '}
                   <span className="font-semibold text-[#0F172A]">
-                    {maskEmail(forgotEmail || email)}
+                    {formatDisplayEmail(forgotEmail || email)}
                   </span>
                   . Please check your inbox.
                 </p>
@@ -1229,7 +1228,7 @@ export function LoginPage() {
                     required
                     value={forgotEmail}
                     onChange={(e) => setForgotEmail(e.target.value)}
-                    placeholder="you@school.edu.gh"
+                    placeholder="Enter your school email"
                     className="w-full h-[44px] px-3.5 rounded-[8px] text-[14px] text-[#0F172A] border border-[#CBD5E1] focus:border-[#0F172A] focus:shadow-[0_0_0_3px_rgba(15,23,42,0.08)] outline-none bg-[#F8FAFC] focus:bg-white transition-all"
                   />
                 </div>

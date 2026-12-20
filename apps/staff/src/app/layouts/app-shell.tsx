@@ -36,15 +36,18 @@ export function AppShell() {
     () => memberships?.find((m) => m.membership.school_id === schoolId),
     [memberships, schoolId],
   );
-  const { permissions } = usePermissions();
+  const { permissions, loading: permissionsLoading } = usePermissions();
   const { pathname } = useLocation();
   // The executive portal and the administrator portal ship their own
   // full-screen chrome — render them bare.
   const isExecutiveHome = pathname === '/app' && permissions.has('dashboard.leadership');
-  const isAdminPortal = pathname.startsWith('/app/admin');
+  const isAdminPortal =
+    pathname.startsWith('/app/admin') ||
+    (pathname === '/app' && permissions.has('school.settings.manage'));
 
-  if (loading || membershipsLoading) return <FullPageSpinner />;
+  if (loading) return <FullPageSpinner />;
   if (!session) return <Navigate to="/login" replace />;
+  if (membershipsLoading || (schoolId && permissionsLoading)) return <FullPageSpinner />;
   if (!schoolId) return <Navigate to="/school-select" replace />;
   if (!school) return <Navigate to="/school-select" replace />;
 

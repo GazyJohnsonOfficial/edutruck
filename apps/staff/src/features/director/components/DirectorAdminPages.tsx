@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { getSupabase } from '@edutrack/api-client';
 import {
   User,
   Building2,
@@ -13,7 +14,6 @@ import {
   RotateCcw,
   CheckCheck,
   ArrowRight,
-  AlertTriangle,
   Users,
   Calendar,
   GraduationCap,
@@ -21,6 +21,7 @@ import {
   Send,
   Trash2,
   LogOut,
+  KeyRound,
 } from 'lucide-react';
 import type {
   ActiveSession,
@@ -38,6 +39,7 @@ interface DirectorAccountPageProps {
   pendingApprovalsCount: number;
   onRevokeSession: (sessionId: string) => void;
   onOpenSettingsView: () => void;
+  onMfaVerified?: () => void;
   onLogout: () => void;
 }
 
@@ -47,8 +49,89 @@ export const DirectorAccountPage: React.FC<DirectorAccountPageProps> = ({
   pendingApprovalsCount,
   onRevokeSession,
   onOpenSettingsView,
+  onMfaVerified,
   onLogout,
 }) => {
+  const [hasTotp, setHasTotp] = useState<boolean | null>(null);
+  const [enrollSecret, setEnrollSecret] = useState<string | null>(null);
+  const [enrollUri, setEnrollUri] = useState<string | null>(null);
+  const [enrollFactorId, setEnrollFactorId] = useState<string | null>(null);
+  const [totpCode, setTotpCode] = useState('');
+  const [mfaMsg, setMfaMsg] = useState<string | null>(null);
+  const [mfaBusy, setMfaBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    getSupabase()
+      .auth.mfa.listFactors()
+      .then(({ data }) => {
+        if (!cancelled) setHasTotp((data?.totp?.length ?? 0) > 0);
+      })
+      .catch(() => {
+        if (!cancelled) setHasTotp(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleStartEnroll = async () => {
+    setMfaBusy(true);
+    setMfaMsg(null);
+    try {
+      const { data, error } = await getSupabase().auth.mfa.enroll({
+        factorType: 'totp',
+        friendlyName: 'Authenticator App',
+      });
+      if (error || !data) throw error ?? new Error('Unable to start MFA enrollment');
+      setEnrollFactorId(data.id);
+      setEnrollSecret(data.totp.secret);
+      setEnrollUri(data.totp.uri);
+    } catch (err) {
+      setMfaMsg(err instanceof Error ? err.message : 'Unable to start MFA enrollment');
+    } finally {
+      setMfaBusy(false);
+    }
+  };
+
+  const handleVerifyTotp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = totpCode.trim();
+    if (!/^\d{6}$/.test(cleaned)) {
+      setMfaMsg('Enter the 6-digit code from your authenticator app.');
+      return;
+    }
+    setMfaBusy(true);
+    setMfaMsg(null);
+    try {
+      const supabase = getSupabase();
+      let factorId = enrollFactorId;
+      if (!factorId) {
+        const { data: factors } = await supabase.auth.mfa.listFactors();
+        factorId = factors?.totp?.[0]?.id ?? null;
+      }
+      if (!factorId) throw new Error('No TOTP factor found.');
+      const { data: ch, error: chErr } = await supabase.auth.mfa.challenge({ factorId });
+      if (chErr || !ch) throw chErr ?? new Error('Challenge failed');
+      const { error: vErr } = await supabase.auth.mfa.verify({
+        factorId,
+        challengeId: ch.id,
+        code: cleaned,
+      });
+      if (vErr) throw vErr;
+      setHasTotp(true);
+      setEnrollSecret(null);
+      setEnrollUri(null);
+      setEnrollFactorId(null);
+      setTotpCode('');
+      setMfaMsg('Session elevated to MFA verified (aal2).');
+      onMfaVerified?.();
+    } catch (err) {
+      setMfaMsg(err instanceof Error ? err.message : 'Verification failed.');
+    } finally {
+      setMfaBusy(false);
+    }
+  };
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
       <div className="lg:col-span-5 flex flex-col gap-4">
@@ -112,6 +195,62 @@ export const DirectorAccountPage: React.FC<DirectorAccountPageProps> = ({
               {pendingApprovalsCount} pending
             </span>
           </div>
+
+          {profile.mfaMethod.includes('aal1') && (
+            <div className="mt-4 p-3.5 rounded-2xl bg-white/8 border border-white/12 space-y-2.5">
+              <div className="flex items-center gap-2 text-[12px] font-semibold text-[#FF8C4C]">
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>
+                  {hasTotp === false
+                    ? 'Enroll Authenticator App (Required for Sensitive Actions)'
+                    : 'Verify TOTP Code to Elevate Session (aal2)'}
+                </span>
+              </div>
+              {hasTotp === false && !enrollSecret && (
+                <button
+                  type="button"
+                  disabled={mfaBusy}
+                  onClick={() => void handleStartEnroll()}
+                  className="w-full py-2 px-3 rounded-full bg-[#FF6A1A] hover:bg-[#EA5D0B] text-white text-[12px] font-semibold cursor-pointer"
+                >
+                  {mfaBusy ? 'Starting…' : 'Set Up Authenticator (TOTP)'}
+                </button>
+              )}
+              {enrollSecret && (
+                <div className="space-y-1.5 text-[11.5px] text-white/80">
+                  <p>Add this secret key to your authenticator app:</p>
+                  <code className="block px-2.5 py-1.5 rounded-lg bg-black/40 text-[#FF8C4C] font-mono break-all select-all">
+                    {enrollSecret}
+                  </code>
+                  {enrollUri && (
+                    <p className="text-[10.5px] text-white/50 break-all">{enrollUri}</p>
+                  )}
+                </div>
+              )}
+              {(hasTotp === true || enrollSecret) && (
+                <form onSubmit={(e) => void handleVerifyTotp(e)} className="flex gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="6-digit code"
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ''))}
+                    className="flex-1 px-3 py-1.5 rounded-full bg-white/10 border border-white/15 text-[12.5px] font-mono tracking-widest text-white placeholder:text-white/40 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={mfaBusy}
+                    className="px-3.5 py-1.5 rounded-full bg-[#FF6A1A] hover:bg-[#EA5D0B] text-white text-[12px] font-semibold cursor-pointer"
+                  >
+                    {mfaBusy ? '…' : 'Verify'}
+                  </button>
+                </form>
+              )}
+              {mfaMsg && <p className="text-[11.5px] text-[#FF8C4C]">{mfaMsg}</p>}
+            </div>
+          )}
+
           <div className="mt-4 flex flex-col sm:flex-row gap-2.5">
             <button
               type="button"
@@ -222,9 +361,7 @@ interface RolesAndSettingsReadOnlyProps {
   onToggleHideNumbers: () => void;
   onRequestAdminChange: (area: 'Roles & Access' | 'School Settings') => void;
   onExportSummary: () => void;
-  onSimulateSyncError: () => void;
-  onTriggerTestErrorBoundary: () => void;
-  onResetWorkspace: () => void;
+  onResetLayout: () => void;
 }
 
 export const RolesAndSettingsReadOnlyView: React.FC<RolesAndSettingsReadOnlyProps> = ({
@@ -236,9 +373,7 @@ export const RolesAndSettingsReadOnlyView: React.FC<RolesAndSettingsReadOnlyProp
   onToggleHideNumbers,
   onRequestAdminChange,
   onExportSummary,
-  onSimulateSyncError,
-  onTriggerTestErrorBoundary,
-  onResetWorkspace,
+  onResetLayout,
 }) => {
   const showRoles = focusSection === 'all' || focusSection === 'roles';
   const showSettings = focusSection === 'all' || focusSection === 'settings';
@@ -462,37 +597,14 @@ export const RolesAndSettingsReadOnlyView: React.FC<RolesAndSettingsReadOnlyProp
               Export Controlled Overview CSV
             </button>
 
-            <details className="pt-3 border-t border-black/[0.06] group">
-              <summary className="text-[12px] font-medium text-[#777777] hover:text-[#171717] cursor-pointer select-none">
-                Workspace Diagnostics & Recovery
-              </summary>
-              <div className="mt-3 space-y-2">
-                <button
-                  type="button"
-                  onClick={onSimulateSyncError}
-                  className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-full bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[12px] font-medium text-[#DC2626] cursor-pointer"
-                >
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  Test Connection Alert Banner
-                </button>
-                <button
-                  type="button"
-                  onClick={onTriggerTestErrorBoundary}
-                  className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] text-[12px] font-medium text-[#333333] cursor-pointer"
-                >
-                  <AlertTriangle className="w-3.5 h-3.5 text-[#FF6A1A]" />
-                  Test Error Recovery Card
-                </button>
-                <button
-                  type="button"
-                  onClick={onResetWorkspace}
-                  className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-full bg-[#FFF1E8] hover:bg-[#FFE3D0] text-[12px] font-semibold text-[#C2410C] cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Reset Demo Data
-                </button>
-              </div>
-            </details>
+            <button
+              type="button"
+              onClick={onResetLayout}
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] text-[13px] font-medium text-[#171717] cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset View Layout
+            </button>
           </section>
         </div>
       )}

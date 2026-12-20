@@ -846,7 +846,7 @@ export function PeopleAccessView({
             },
             {
               key: 'tempCover',
-              label: 'Reviewed temporary cover staff end dates (Dec 20, 2026)',
+              label: 'Reviewed temporary cover staff end dates',
             },
           ].map((item) => (
             <label

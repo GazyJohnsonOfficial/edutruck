@@ -164,7 +164,7 @@ export function TermClosingView({
       return { effectiveStatus: 'Blocked' };
     };
 
-    const g1Auto = unapprovedMarks.length === 0;
+    const g1Auto = marksSubmissions.length > 0 && unapprovedMarks.length === 0;
     const g1 = resolveGateStatus('tc-1', g1Auto);
 
     const g2Auto = totalPendingCorrections === 0;
@@ -173,14 +173,14 @@ export function TermClosingView({
     const g3Auto = resultsProcessed;
     const g3 = resolveGateStatus('tc-3', g3Auto);
 
-    const g4Auto = unpublishedClasses.length === 0;
+    const g4Auto = classes.length > 0 && unpublishedClasses.length === 0;
     const g4 = resolveGateStatus('tc-4', g4Auto);
 
-    const g5Auto = missingRegisters.length === 0;
+    const g5Auto = registers.length > 0 && missingRegisters.length === 0;
     const g5 = resolveGateStatus('tc-5', g5Auto);
 
     const storedFee = getStored('tc-6');
-    const g6Auto = storedFee?.status === 'Done';
+    const g6Auto = billedStudentsCount > 0 || storedFee?.status === 'Done';
     const g6 = resolveGateStatus('tc-6', g6Auto);
 
     const storedImports = getStored('tc-7');
@@ -207,10 +207,15 @@ export function TermClosingView({
         waiveReason: g1.waiveReason,
         summary: g1Auto
           ? `All ${marksSubmissions.length} subject mark sheets have been reviewed and approved.`
+          : marksSubmissions.length === 0
+          ? 'No subject mark sheets have been submitted for this term yet.'
           : `${unapprovedMarks.length} of ${marksSubmissions.length} subject submissions still require approval.`,
-        blockers: unapprovedMarks.map(
-          (m) => `${m.className} · ${m.subject} (${m.status} — ${m.teacher})`
-        ),
+        blockers:
+          marksSubmissions.length === 0
+            ? ['No subject mark sheets submitted yet']
+            : unapprovedMarks.map(
+                (m) => `${m.className} · ${m.subject} (${m.status} — ${m.teacher})`
+              ),
         targetTab: 'marks-approval',
         targetLabel: 'Review Marks Approval',
       },
@@ -257,9 +262,14 @@ export function TermClosingView({
         effectiveStatus: g4.effectiveStatus,
         waiveReason: g4.waiveReason,
         summary: g4Auto
-          ? `All ${classes.length} classes have published Term 1 report cards.`
+          ? `All ${classes.length} classes have published ${activeTerm?.name ?? 'current term'} report cards.`
+          : classes.length === 0
+          ? 'No classes have been set up for report card publishing yet.'
           : `${publishedClasses.length} of ${classes.length} classes published (${unpublishedClasses.length} remaining).`,
-        blockers: unpublishedClasses.map((c) => `${c.name} (${c.classTeacher}) — Not yet published`),
+        blockers:
+          classes.length === 0
+            ? ['No classes configured yet']
+            : unpublishedClasses.map((c) => `${c.name} (${c.classTeacher}) — Not yet published`),
         targetTab: 'report-cards',
         targetLabel: 'Open Report Cards',
       },
@@ -272,8 +282,13 @@ export function TermClosingView({
         waiveReason: g5.waiveReason,
         summary: g5Auto
           ? `All ${registers.length} class attendance registers are marked and reconciled.`
+          : registers.length === 0
+          ? 'No class attendance registers recorded for this term yet.'
           : `${missingRegisters.length} class register(s) pending submission for today.`,
-        blockers: missingRegisters.map((r) => `${r.className} (${r.teacher} — ${r.markedAt})`),
+        blockers:
+          registers.length === 0
+            ? ['No attendance registers submitted yet']
+            : missingRegisters.map((r) => `${r.className} (${r.teacher} — ${r.markedAt})`),
         targetTab: 'attendance',
         targetLabel: 'Open Attendance Registers',
       },
@@ -322,6 +337,7 @@ export function TermClosingView({
       },
     ];
   }, [
+    activeTerm?.name,
     termClosing,
     unapprovedMarks,
     marksSubmissions.length,
@@ -385,7 +401,9 @@ export function TermClosingView({
                 </h2>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
-                    activeTerm?.locked
+                    !activeTerm
+                      ? 'bg-[#F4F5F8] text-[#6B7280]'
+                      : activeTerm.locked
                       ? 'bg-[#ECFDF5] text-[#059669]'
                       : isUpcomingTerm
                       ? 'bg-[#EEF2FF] text-[#4F46E5]'
@@ -394,7 +412,9 @@ export function TermClosingView({
                       : 'bg-[#FEF3C7] text-[#B45309]'
                   }`}
                 >
-                  {activeTerm?.locked
+                  {!activeTerm
+                    ? 'No Active Term'
+                    : activeTerm.locked
                     ? 'Locked & Archived'
                     : isUpcomingTerm
                     ? 'Upcoming Term'
@@ -418,17 +438,21 @@ export function TermClosingView({
               onChange={(e) => setSelectedTermId(e.target.value)}
               className="bg-transparent text-[12.5px] font-semibold text-[#111827] focus:outline-none cursor-pointer"
             >
-              {terms.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.year} · {t.name} ({t.locked ? 'Locked' : t.isCurrent ? 'Current' : 'Upcoming'})
-                </option>
-              ))}
+              {terms.length === 0 ? (
+                <option value="">No academic terms configured</option>
+              ) : (
+                terms.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.year} · {t.name} ({t.locked ? 'Locked' : t.isCurrent ? 'Current' : 'Upcoming'})
+                  </option>
+                ))
+              )}
             </select>
           </div>
         </div>
 
         {/* Live Verification KPI Strip */}
-        {!isUpcomingTerm && (
+        {activeTerm && !isUpcomingTerm && (
           <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="p-3.5 rounded-[16px] bg-[#F4F5F8]">
               <p className="text-[11px] font-medium text-[#6B7280]">Marks Approved</p>
@@ -439,12 +463,16 @@ export function TermClosingView({
                 </span>
                 <span
                   className={`text-[11px] font-medium ${
-                    activeTerm?.locked || unapprovedMarks.length === 0
+                    marksSubmissions.length === 0
+                      ? 'text-[#6B7280]'
+                      : activeTerm?.locked || unapprovedMarks.length === 0
                       ? 'text-[#059669]'
                       : 'text-[#D97706]'
                   }`}
                 >
-                  {activeTerm?.locked || unapprovedMarks.length === 0
+                  {marksSubmissions.length === 0
+                    ? 'None submitted'
+                    : activeTerm?.locked || unapprovedMarks.length === 0
                     ? 'All Clear'
                     : `${unapprovedMarks.length} pending`}
                 </span>
@@ -479,12 +507,16 @@ export function TermClosingView({
                 </span>
                 <span
                   className={`text-[11px] font-medium ${
-                    activeTerm?.locked || missingRegisters.length === 0
+                    registers.length === 0
+                      ? 'text-[#6B7280]'
+                      : activeTerm?.locked || missingRegisters.length === 0
                       ? 'text-[#059669]'
                       : 'text-[#E11D48]'
                   }`}
                 >
-                  {activeTerm?.locked || missingRegisters.length === 0
+                  {registers.length === 0
+                    ? 'Not started'
+                    : activeTerm?.locked || missingRegisters.length === 0
                     ? 'Complete'
                     : `${missingRegisters.length} missing`}
                 </span>
@@ -497,9 +529,13 @@ export function TermClosingView({
                 <span className="text-[22px] font-semibold text-[#111827] tabular-nums">
                   {billedStudentsCount}/{students.length}
                 </span>
-                <span className="text-[11px] font-medium text-[#059669] inline-flex items-center gap-0.5">
+                <span
+                  className={`text-[11px] font-medium inline-flex items-center gap-0.5 ${
+                    billedStudentsCount > 0 ? 'text-[#059669]' : 'text-[#6B7280]'
+                  }`}
+                >
                   <DollarSign className="w-3 h-3" />
-                  Bursar Posted
+                  {billedStudentsCount > 0 ? 'Bursar Posted' : 'Not billed yet'}
                 </span>
               </div>
             </div>
@@ -507,7 +543,7 @@ export function TermClosingView({
         )}
 
         {/* Progress Bar */}
-        {!activeTerm?.locked && !isUpcomingTerm && (
+        {activeTerm && !activeTerm.locked && !isUpcomingTerm && (
           <div className="mt-4">
             <div className="flex items-center justify-between text-[12px] mb-1.5">
               <span className="font-medium text-[#374151]">
@@ -529,8 +565,18 @@ export function TermClosingView({
         )}
       </section>
 
-      {/* Upcoming Term Notice */}
-      {isUpcomingTerm ? (
+      {/* Upcoming / Empty / Locked / Active Checklist */}
+      {!activeTerm ? (
+        <section className="bg-white rounded-[22px] p-8 border border-[#E8EAF0]/90 text-center">
+          <ClipboardCheck className="w-8 h-8 text-[#9CA3AF] mx-auto" />
+          <h3 className="mt-2.5 text-[16px] font-semibold text-[#111827]">
+            No Academic Term Configured Yet
+          </h3>
+          <p className="mt-1 text-[12.5px] text-[#6B7280] max-w-md mx-auto">
+            Create an academic year and term under Years &amp; Classes before verifying closing readiness gates or locking a term.
+          </p>
+        </section>
+      ) : isUpcomingTerm ? (
         <section className="bg-white rounded-[22px] p-8 border border-[#E8EAF0]/90 text-center">
           <Lock className="w-8 h-8 text-[#4F46E5] mx-auto" />
           <h3 className="mt-2.5 text-[16px] font-semibold text-[#111827]">

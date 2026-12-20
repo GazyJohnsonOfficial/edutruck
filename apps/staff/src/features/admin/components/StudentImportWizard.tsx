@@ -71,7 +71,7 @@ interface ValidatedImportRow extends EditableImportRow {
   warnings: string[];
 }
 
-const SAMPLE_HEADERS = [
+const TEMPLATE_HEADERS = [
   'Student_First',
   'Student_Last',
   'Birth_Date',
@@ -80,69 +80,6 @@ const SAMPLE_HEADERS = [
   'Parent_Name',
   'Parent_Mobile',
   'Prior_School',
-];
-
-const SAMPLE_RAW_ROWS: Record<string, string>[] = [
-  {
-    Student_First: 'Kofi',
-    Student_Last: 'Danso',
-    Birth_Date: '2013-04-11',
-    Sex: 'Male',
-    Target_Class: 'Grade 7A',
-    Parent_Name: 'Ama Danso',
-    Parent_Mobile: '+233 24 712 9080',
-    Prior_School: 'Sunrise Prep',
-  },
-  {
-    Student_First: 'Sena',
-    Student_Last: 'Torgbor',
-    Birth_Date: '2012-09-20',
-    Sex: 'Female',
-    Target_Class: 'Grade 8B',
-    Parent_Name: 'Peter Torgbor',
-    Parent_Mobile: '',
-    Prior_School: 'Beacon Primary',
-  },
-  {
-    Student_First: 'Tariq',
-    Student_Last: 'Iddrisu',
-    Birth_Date: '2013-01-08',
-    Sex: 'Male',
-    Target_Class: 'Grade 7C',
-    Parent_Name: 'Halima Iddrisu',
-    Parent_Mobile: '+233 20 551 3344',
-    Prior_School: 'Northern Star',
-  },
-  {
-    Student_First: 'Amara',
-    Student_Last: 'Kofi',
-    Birth_Date: '2013-05-14',
-    Sex: 'Female',
-    Target_Class: 'Grade 7A',
-    Parent_Name: 'Daniel Kofi',
-    Parent_Mobile: '+233 24 510 8821',
-    Prior_School: 'Sunrise Preparatory',
-  },
-  {
-    Student_First: 'Mina',
-    Student_Last: '',
-    Birth_Date: '14-05-2013',
-    Sex: 'Female',
-    Target_Class: 'Grade 7B',
-    Parent_Name: 'Grace Boateng',
-    Parent_Mobile: '02411',
-    Prior_School: 'Ridge Basic',
-  },
-  {
-    Student_First: 'Jonas',
-    Student_Last: 'Ofori',
-    Birth_Date: '2012-07-29',
-    Sex: 'Male',
-    Target_Class: 'Grade 8A',
-    Parent_Name: 'Samuel Ofori',
-    Parent_Mobile: '+233 54 902 1188',
-    Prior_School: 'Hilltop Academy',
-  },
 ];
 
 function parseCsvText(csv: string): { headers: string[]; rows: Record<string, string>[] } {
@@ -245,7 +182,7 @@ export function StudentImportWizard({
       const text = String(reader.result ?? '');
       const parsed = parseCsvText(text);
       if (parsed.headers.length === 0 || parsed.rows.length === 0) {
-        onToast('Could not parse rows. Try downloading the CSV template or loading the sample sheet.');
+        onToast('Could not parse rows. Download the CSV template and include at least one student row.');
         return;
       }
       loadWorkbookData(file.name, parsed.headers, parsed.rows);
@@ -255,10 +192,7 @@ export function StudentImportWizard({
   };
 
   const handleDownloadTemplate = () => {
-    const csv = [
-      SAMPLE_HEADERS.join(','),
-      'Kofi,Danso,2013-04-11,Male,Grade 7A,Ama Danso,+233 24 712 9080,Sunrise Prep',
-    ].join('\n');
+    const csv = `${TEMPLATE_HEADERS.join(',')}\n`;
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -470,7 +404,7 @@ export function StudentImportWizard({
               Excel / CSV Student Import Wizard
             </h2>
             <p className="text-[12px] text-[#6B7280]">
-              {fileName ? `Active sheet: ${fileName}` : 'Upload a CSV/Excel workbook or load the sample sheet to begin.'}
+              {fileName ? `Active sheet: ${fileName}` : 'Download the CSV template or upload an exported student sheet to begin.'}
             </p>
           </div>
         </div>
@@ -537,20 +471,6 @@ export function StudentImportWizard({
               >
                 <Upload className="w-3.5 h-3.5" />
                 Choose CSV File
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  loadWorkbookData(
-                    'Term1_New_Intake_Batch.csv (Sample)',
-                    SAMPLE_HEADERS,
-                    SAMPLE_RAW_ROWS
-                  )
-                }
-                className="px-4 py-2 rounded-full bg-[#F1EFFD] hover:bg-[#E5E0FC] text-[#5B3DF5] text-[12.5px] font-medium cursor-pointer"
-              >
-                Load Sample Workbook (6 Rows)
               </button>
             </div>
           </div>

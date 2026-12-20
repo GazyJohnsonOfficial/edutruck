@@ -691,7 +691,9 @@ export function CommsReportsView({
             </p>
             <div className="p-4 rounded-[18px] bg-[#F4F5F8] border border-[#E8EAF0] space-y-2">
               <div className="flex items-center justify-between text-[11px] text-[#6B7280]">
-                <span className="font-semibold text-[#6C47FF]">SCHOLARIS ACADEMY</span>
+                <span className="font-semibold text-[#6C47FF]">
+                  {(settings.schoolName || 'School').toUpperCase()}
+                </span>
                 <span>{channel}</span>
               </div>
               <p className="text-[14px] font-semibold text-[#111827]">

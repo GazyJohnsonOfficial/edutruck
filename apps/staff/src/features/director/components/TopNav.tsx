@@ -27,7 +27,7 @@ interface TopNavProps {
   notifications: NotificationItem[];
   directorProfile: DirectorProfile;
   onMarkAllRead: () => void;
-  onResetDemoData: () => void;
+  onResetLayout: () => void;
   onOpenCommandPalette: () => void;
   onLogout: () => void;
 }
@@ -48,7 +48,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   notifications,
   directorProfile,
   onMarkAllRead,
-  onResetDemoData,
+  onResetLayout,
   onOpenCommandPalette,
   onLogout,
 }) => {
@@ -342,13 +342,13 @@ export const TopNav: React.FC<TopNavProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    onResetDemoData();
+                    onResetLayout();
                     setOpenMenu(null);
                   }}
                   className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-[12.5px] font-medium text-[#666666] hover:text-[#171717] hover:bg-[#F5F5F5] cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset Default School Data</span>
+                  <span>Reset View Layout</span>
                 </button>
                 <button
                   type="button"

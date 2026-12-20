@@ -17,6 +17,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import { getSignedDocumentUrl } from '@edutrack/api-client';
 import {
   formatCurrency,
   isValidGhanaPhone,
@@ -184,6 +185,7 @@ export function StudentsView({
   const [newDocType, setNewDocType] = useState<StudentDocument['type']>('Medical Form');
   const [newDocExpiry, setNewDocExpiry] = useState('');
   const [newDocVis, setNewDocVis] = useState<StudentDocument['visibility']>('Admin Only');
+  const [newDocFile, setNewDocFile] = useState<File | null>(null);
   const [previewDoc, setPreviewDoc] = useState<StudentDocument | null>(null);
   const [statusLetterOpen, setStatusLetterOpen] = useState(false);
 
@@ -381,7 +383,7 @@ export function StudentsView({
       admissionNo: `PENDING-${Date.now()}`,
       firstName: firstName.trim(),
       lastName: lastName.trim(),
-      intakeYear: '2026',
+      intakeYear: String(new Date().getFullYear()),
       gender,
       dob,
       classId: cls?.id ?? '',
@@ -2478,7 +2480,17 @@ export function StudentsView({
                       <option value="Parents & Staff">Parents & Staff</option>
                     </select>
                   </div>
-                  <div className="flex justify-end">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="px-3 py-1.5 rounded-[10px] bg-[#F4F5F8] hover:bg-[#EAECEF] text-[12px] font-medium text-[#374151] inline-flex items-center gap-2 cursor-pointer">
+                      <FileText className="w-3.5 h-3.5 text-[#5B3DF5]" />
+                      <span>{newDocFile ? newDocFile.name : 'Attach PDF / Image (optional)'}</span>
+                      <input
+                        type="file"
+                        accept=".pdf,image/jpeg,image/png"
+                        className="hidden"
+                        onChange={(e) => setNewDocFile(e.target.files?.[0] ?? null)}
+                      />
+                    </label>
                     <button
                       type="button"
                       onClick={() => {
@@ -2490,6 +2502,7 @@ export function StudentsView({
                           uploadedAt: todayLabel(),
                           expiryDate: newDocExpiry || undefined,
                           visibility: newDocVis,
+                          ...(newDocFile ? { file: newDocFile } : {}),
                         };
                         onUpdateStudent(
                           { ...activeStudent, documents: [...activeStudent.documents, doc] },
@@ -2499,6 +2512,7 @@ export function StudentsView({
                         );
                         setNewDocTitle('');
                         setNewDocExpiry('');
+                        setNewDocFile(null);
                       }}
                       className="px-4 py-2 rounded-full bg-[#0D0C22] text-white text-[12px] font-medium cursor-pointer"
                     >
@@ -2553,12 +2567,27 @@ export function StudentsView({
                         <strong>{previewDoc.visibility}</strong> · Uploaded {previewDoc.uploadedAt}
                         {previewDoc.expiryDate ? ` · Expires ${previewDoc.expiryDate}` : ''}
                       </p>
-                      <div className="p-3 rounded-[10px] bg-white border border-[#E8EAF0] text-[12px] text-[#374151]">
-                        Verified school registry record for{' '}
-                        <strong>
-                          {activeStudent.firstName} {activeStudent.lastName}
-                        </strong>{' '}
-                        ({activeStudent.admissionNo}). Checksum valid and stored securely.
+                      <div className="p-3 rounded-[10px] bg-white border border-[#E8EAF0] text-[12px] text-[#374151] flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          {previewDoc.storagePath
+                            ? `Stored file for ${activeStudent.firstName} ${activeStudent.lastName} (${activeStudent.admissionNo}).`
+                            : `Registry metadata entry for ${activeStudent.firstName} ${activeStudent.lastName} (${activeStudent.admissionNo}) — no file attached.`}
+                        </span>
+                        {previewDoc.storagePath && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void getSignedDocumentUrl(previewDoc.storagePath!)
+                                .then((url) => window.open(url, '_blank', 'noopener,noreferrer'))
+                                .catch((err) =>
+                                  onToast(err instanceof Error ? err.message : 'Unable to open document')
+                                );
+                            }}
+                            className="px-3 py-1.5 rounded-full bg-[#0D0C22] text-white text-[11.5px] font-medium cursor-pointer"
+                          >
+                            Open / Download File
+                          </button>
+                        )}
                       </div>
                     </div>
                   )}
@@ -2656,8 +2685,8 @@ export function StudentsView({
         const target = students.find((s) => s.id === statusTargetId) ?? students[0];
         if (!target) return null;
         const letterText = [
-          'SCHOLARIS INTERNATIONAL ACADEMY',
-          'Knowledge, Integrity & Excellence',
+          (schoolName ?? 'School').toUpperCase(),
+          'Official Administrative Notice',
           '--------------------------------------------------',
           `Date: ${statusDate}`,
           `Reference: STATUS/${target.admissionNo}/${statusNextState.toUpperCase()}`,
@@ -2706,7 +2735,7 @@ export function StudentsView({
 
               <div className="p-5 rounded-[16px] bg-[#FAFBFD] border border-[#ECEEF2] space-y-2 text-[13px] text-[#1F2937]">
                 <p className="text-[14px] font-semibold text-[#111827]">
-                  SCHOLARIS INTERNATIONAL ACADEMY
+                  {(schoolName ?? 'School').toUpperCase()}
                 </p>
                 <p className="text-[11.5px] text-[#6B7280] tabular-nums">
                   Ref: STATUS/{target.admissionNo}/{statusNextState.toUpperCase()} · Date:{' '}

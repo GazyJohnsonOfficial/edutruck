@@ -26,6 +26,8 @@ export interface StudentDocument {
   uploadedAt: string;
   expiryDate?: string | undefined;
   visibility: 'Admin Only' | 'Teachers & Admin' | 'Parents & Staff';
+  storagePath?: string | undefined;
+  file?: File | undefined;
 }
 
 export interface StudentNote {

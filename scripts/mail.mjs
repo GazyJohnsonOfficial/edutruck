@@ -37,19 +37,39 @@ export function isMailConfigured() {
   return smtpConfig() !== null;
 }
 
+function extractSenderAddress() {
+  const raw = (process.env.SMTP_FROM ?? '').trim();
+  const bracketed = raw.match(/<([^>]+)>/)?.[1]?.trim();
+  if (bracketed && bracketed.includes('@')) return bracketed;
+  if (raw && !raw.includes('<') && raw.includes('@')) return raw;
+  return (process.env.SMTP_USER ?? '').trim();
+}
+
+function isDeliverableEmail(addr) {
+  const s = String(addr ?? '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return false;
+  return !/\.(test|local|invalid|example)$/i.test(s);
+}
+
 /**
- * @param {{to: string, subject: string, text: string, html?: string}} msg
+ * @param {{to: string, subject: string, text: string, html?: string, fromName?: string, replyTo?: string}} msg
  */
-export async function sendMail({ to, subject, text, html }) {
+export async function sendMail({ to, subject, text, html, fromName, replyTo }) {
   const cfg = smtpConfig();
   if (!cfg) {
     console.log(`[mail:dev] (SMTP not configured — email not sent)\n  to: ${to}\n  subject: ${subject}\n  ${text.split('\n')[0]}`);
     return { delivered: false };
   }
   if (!transporter) transporter = nodemailer.createTransport(cfg);
-  const from =
-    process.env.SMTP_FROM ??
-    `"EduTrack" <${process.env.SMTP_USER}>`;
-  await transporter.sendMail({ from, to, subject, text, html });
+  const senderAddress = extractSenderAddress();
+  const displayName = String(fromName ?? 'EduTrack School Portal').replace(/[\r\n"]/g, '').trim() || 'EduTrack School Portal';
+  const from = senderAddress
+    ? `"${displayName}" <${senderAddress}>`
+    : (process.env.SMTP_FROM ?? `"${displayName}" <${process.env.SMTP_USER}>`);
+  const mailOptions = { from, to, subject, text, html };
+  if (isDeliverableEmail(replyTo)) {
+    mailOptions.replyTo = String(replyTo).trim();
+  }
+  await transporter.sendMail(mailOptions);
   return { delivered: true };
 }

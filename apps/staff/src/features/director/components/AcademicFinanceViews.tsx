@@ -1174,14 +1174,14 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* Expense List + Purchase Approvals above threshold */}
           <div className="lg:col-span-7 flex flex-col gap-4">
-            {/* Purchase Approvals Above Threshold (GH₵2,500+) */}
+            {/* Purchase & Payroll Approvals */}
             <section className="bg-white rounded-[24px] p-6 border border-black/[0.03]">
               <div className="flex items-center justify-between gap-2 mb-3.5">
                 <div className="flex items-center gap-2.5">
                   <ShieldCheck className="w-4 h-4 text-[#FF6A1A]" />
                   <div>
                     <h3 className="text-[15.5px] font-semibold text-[#171717]">
-                      Purchase & Payroll Approvals Above GH₵2,500 Threshold
+                      Purchase &amp; Payroll Approvals
                     </h3>
                     <p className="text-[12px] text-[#777777]">
                       Requires Proprietor MFA confirmation before bursar release
@@ -1332,7 +1332,7 @@ export const FinanceAndSpendingView: React.FC<FinanceAndSpendingViewProps> = ({
                   <Wallet className="w-4 h-4 text-[#FF6A1A]" />
                   Campus Petty Cash Balance
                 </span>
-                <span className="text-[12px] text-white/60 tabular-nums">Limit GH₵2,500</span>
+                <span className="text-[12px] text-white/60 tabular-nums">Configured Policy</span>
               </div>
               <div className="mt-2.5 text-[30px] font-medium tabular-nums">
                 <AnimatedMoney value={pettyCashBalance} currency={currency} decimals={2} hidden={hideNumbers} />

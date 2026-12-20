@@ -72,14 +72,6 @@ interface SubjectBroadsheetRow {
   positionLabel: string;
 }
 
-const CORE_SUBJECT_LIST = [
-  'Mathematics',
-  'English Language',
-  'Integrated Science',
-  'Computing & Coding',
-  'World History',
-];
-
 function ordinalSuffix(n: number): string {
   const mod100 = n % 100;
   if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
@@ -106,14 +98,6 @@ function getGradeForScore(score: number, bands: GradingBand[]): { grade: string;
   return { grade: 'F', remark: 'Needs Support' };
 }
 
-function deterministicHash(seed: string): number {
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) {
-    h = (h * 31 + seed.charCodeAt(i)) % 997;
-  }
-  return h;
-}
-
 export function BroadsheetsView({
   terms,
   classes,
@@ -129,7 +113,7 @@ export function BroadsheetsView({
   const [mode, setMode] = useState<BroadsheetMode>('class');
   const [selectedTermId, setSelectedTermId] = useState<string>(defaultTermId);
   const [selectedClassId, setSelectedClassId] = useState<string>('All');
-  const [selectedSubject, setSelectedSubject] = useState<string>(CORE_SUBJECT_LIST[0]);
+  const [selectedSubjectRaw, setSelectedSubject] = useState<string>('');
   const [sortBy, setSortBy] = useState<SortKey>('pos-asc');
   const [subjectSortCol, setSubjectSortCol] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -142,90 +126,82 @@ export function BroadsheetsView({
 
   const subjectNames = useMemo(() => {
     const fromProps = subjects.map((s) => s.name);
-    const merged = Array.from(new Set([...CORE_SUBJECT_LIST, ...fromProps]));
-    return merged;
-  }, [subjects]);
+    const fromSubs = marksSubmissions.map((m) => m.subject);
+    return Array.from(new Set([...fromProps, ...fromSubs]));
+  }, [subjects, marksSubmissions]);
 
-  // Build deterministic, submission-synced marks per student per subject per term
+  const selectedSubject = subjectNames.includes(selectedSubjectRaw)
+    ? selectedSubjectRaw
+    : (subjectNames[0] ?? '');
+
+  // Build broadsheet rows strictly from live mark submissions
   const baseStudentRows: ClassBroadsheetRow[] = useMemo(() => {
-    if (isUpcomingEmptyTerm) return [];
+    if (isUpcomingEmptyTerm || subjectNames.length === 0) return [];
 
     const activePool = students.filter(
       (s) =>
         s.status !== 'Withdrawn' &&
-        (selectedClassId === 'All' || s.classId === selectedClassId) &&
-        s.termAverage > 0
+        (selectedClassId === 'All' || s.classId === selectedClassId)
     );
 
-    const termOffset = activeTerm?.locked ? -2.8 : 0;
+    const computed = activePool
+      .map((student) => {
+        const fullName = `${student.firstName} ${student.lastName}`;
+        const scoresBySubject: Record<string, SubjectScoreDetail> = {};
 
-    const computed = activePool.map((student) => {
-      const fullName = `${student.firstName} ${student.lastName}`;
-      const baseAvg = Math.max(40, Math.min(98, student.termAverage + termOffset));
-      const scoresBySubject: Record<string, SubjectScoreDetail> = {};
+        let runningTotal = 0;
+        let scoredCount = 0;
 
-      let runningTotal = 0;
+        subjectNames.forEach((subjName) => {
+          const matchingSub = marksSubmissions.find(
+            (ms) =>
+              ms.subject === subjName &&
+              ms.className === student.className &&
+              ms.scores.some((sc) => sc.studentName.toLowerCase() === fullName.toLowerCase())
+          ) ?? marksSubmissions.find(
+            (ms) =>
+              ms.subject === subjName &&
+              ms.scores.some((sc) => sc.studentName.toLowerCase() === fullName.toLowerCase())
+          );
+          const explicitScore = matchingSub?.scores.find(
+            (sc) => sc.studentName.toLowerCase() === fullName.toLowerCase()
+          );
 
-      subjectNames.forEach((subjName, sIdx) => {
-        // Check if marksSubmissions has an actual record for this student + subject in current term
-        const matchingSub = !activeTerm?.locked
-          ? marksSubmissions.find(
-              (ms) =>
-                ms.subject === subjName &&
-                ms.scores.some((sc) => sc.studentName.toLowerCase() === fullName.toLowerCase())
-            )
-          : undefined;
-        const explicitScore = matchingSub?.scores.find(
-          (sc) => sc.studentName.toLowerCase() === fullName.toLowerCase()
-        );
+          if (!explicitScore) return;
 
-        let classWork: number;
-        let test: number;
-        let exam: number;
-        let total: number;
+          const { classWork, test, exam, total } = explicitScore;
+          const { grade, remark } = getGradeForScore(total, gradingBands);
+          scoresBySubject[subjName] = {
+            subject: subjName,
+            classWork,
+            test,
+            exam,
+            total,
+            grade,
+            remark,
+          };
+          runningTotal += total;
+          scoredCount += 1;
+        });
 
-        if (explicitScore) {
-          classWork = explicitScore.classWork;
-          test = explicitScore.test;
-          exam = explicitScore.exam;
-          total = explicitScore.total;
-        } else {
-          const variance = ((deterministicHash(`${student.id}-${subjName}-${selectedTermId}`) % 15) - 7) + (sIdx % 2 === 0 ? 1 : -1);
-          total = Math.max(38, Math.min(99, Math.round(baseAvg + variance)));
-          classWork = Math.min(20, Math.max(8, Math.round(total * 0.2)));
-          test = Math.min(30, Math.max(10, Math.round(total * 0.3)));
-          exam = Math.min(50, Math.max(15, total - classWork - test));
-          total = classWork + test + exam;
-        }
+        if (scoredCount === 0) return null;
 
-        const { grade, remark } = getGradeForScore(total, gradingBands);
-        scoresBySubject[subjName] = {
-          subject: subjName,
-          classWork,
-          test,
-          exam,
-          total,
-          grade,
-          remark,
+        const average = Number((runningTotal / scoredCount).toFixed(1));
+        const overall = getGradeForScore(average, gradingBands);
+
+        return {
+          student,
+          fullName,
+          scoresBySubject,
+          totalScore: runningTotal,
+          average,
+          overallGrade: overall.grade,
+          overallRemark: overall.remark,
+          positionNum: 1,
+          positionLabel: '1st',
         };
-        runningTotal += total;
-      });
-
-      const average = Number((runningTotal / subjectNames.length).toFixed(1));
-      const overall = getGradeForScore(average, gradingBands);
-
-      return {
-        student,
-        fullName,
-        scoresBySubject,
-        totalScore: runningTotal,
-        average,
-        overallGrade: overall.grade,
-        overallRemark: overall.remark,
-        positionNum: 1,
-        positionLabel: '1st',
-      };
-    });
+      })
+      .filter((row): row is ClassBroadsheetRow => row !== null);
 
     // Standard competition ranking (1, 1, 3) on average descending
     const rankedByAvg = [...computed].sort((a, b) => b.average - a.average);
@@ -244,10 +220,8 @@ export function BroadsheetsView({
     isUpcomingEmptyTerm,
     students,
     selectedClassId,
-    activeTerm,
     subjectNames,
     marksSubmissions,
-    selectedTermId,
     gradingBands,
   ]);
 
@@ -286,21 +260,23 @@ export function BroadsheetsView({
 
   // Subject Broadsheet rows (ranked specifically within selectedSubject)
   const subjectBroadsheetRows: SubjectBroadsheetRow[] = useMemo(() => {
-    const mapped = baseStudentRows.map((r) => {
-      const sc = r.scoresBySubject[selectedSubject];
-      return {
-        student: r.student,
-        fullName: r.fullName,
-        classWork: sc?.classWork ?? 0,
-        test: sc?.test ?? 0,
-        exam: sc?.exam ?? 0,
-        total: sc?.total ?? 0,
-        grade: sc?.grade ?? '—',
-        remark: sc?.remark ?? '—',
-        positionNum: 1,
-        positionLabel: '1st',
-      };
-    });
+    const mapped = baseStudentRows
+      .filter((r) => Boolean(r.scoresBySubject[selectedSubject]))
+      .map((r) => {
+        const sc = r.scoresBySubject[selectedSubject]!;
+        return {
+          student: r.student,
+          fullName: r.fullName,
+          classWork: sc.classWork,
+          test: sc.test,
+          exam: sc.exam,
+          total: sc.total,
+          grade: sc.grade,
+          remark: sc.remark,
+          positionNum: 1,
+          positionLabel: '1st',
+        };
+      });
 
     const ranked = [...mapped].sort((a, b) => b.total - a.total);
     ranked.forEach((row, idx) => {
@@ -341,7 +317,9 @@ export function BroadsheetsView({
   const subjectStats = useMemo(() => {
     const stats: Record<string, { mean: number; high: number; passRate: number }> = {};
     subjectNames.forEach((subj) => {
-      const vals = classBroadsheetRows.map((r) => r.scoresBySubject[subj]?.total ?? 0);
+      const vals = classBroadsheetRows
+        .map((r) => r.scoresBySubject[subj]?.total)
+        .filter((v): v is number => typeof v === 'number');
       if (vals.length === 0) {
         stats[subj] = { mean: 0, high: 0, passRate: 0 };
         return;
@@ -934,20 +912,24 @@ export function BroadsheetsView({
                         {row.student.className}
                       </td>
                       {subjectNames.map((subj) => {
-                        const score = row.scoresBySubject[subj]?.total ?? 0;
+                        const cell = row.scoresBySubject[subj];
                         return (
                           <td key={subj} className="py-3 px-3 text-center">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedSubject(subj);
-                                setMode('subject');
-                              }}
-                              title={`Inspect ${subj} assessment breakdown`}
-                              className="cursor-pointer hover:opacity-80"
-                            >
-                              {renderScoreBadge(score)}
-                            </button>
+                            {cell ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedSubject(subj);
+                                  setMode('subject');
+                                }}
+                                title={`Inspect ${subj} assessment breakdown`}
+                                className="cursor-pointer hover:opacity-80"
+                              >
+                                {renderScoreBadge(cell.total)}
+                              </button>
+                            ) : (
+                              <span className="text-[#9CA3AF] text-[12px]">—</span>
+                            )}
                           </td>
                         );
                       })}
@@ -1158,7 +1140,7 @@ export function BroadsheetsView({
               <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b-2 border-[#111827]">
                 <div>
                   <h3 className="text-[20px] font-bold tracking-tight">
-                    SCHOLARIS INTERNATIONAL ACADEMY
+                    {(schoolName ?? 'School').toUpperCase()}
                   </h3>
                   <p className="text-[12.5px] text-[#4B5563] mt-0.5">
                     Official {mode === 'class' ? 'Class Master Broadsheet' : `Subject Broadsheet — ${selectedSubject}`}

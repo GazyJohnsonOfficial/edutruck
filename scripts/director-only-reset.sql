@@ -10,22 +10,31 @@ begin;
 
 -- 1. All entity/transaction data (both schools).
 truncate table
-  academic_program_reviews, academic_programs, adjustments,
-  admin_change_requests, approval_delegations, assessments,
-  attendance_records, audit_log, bill_lines, bill_sequences, bills,
-  budget_lines, cashier_sessions, class_subjects, classes,
-  daily_reconciliations, expenses, export_log, guardians,
-  import_batches, import_rows, leave_requests, mark_corrections,
-  mark_sheets, marks, notifications, otp_challenges, outbox,
-  payment_allocations, payment_attempts, payments, payroll_runs,
-  permission_overrides, petty_cash_entries, provider_events,
-  ranking_waivers, receipt_sequences, receipts, refunds, reminder_runs,
-  report_card_versions, report_cards, report_schedules, school_notices,
+  absence_followups, academic_program_reviews, academic_programs,
+  adjustments, admin_change_requests, approval_delegations,
+  assessment_types, assessments, attendance_corrections,
+  attendance_records, attendance_register_verifications, audit_log,
+  bill_lines, bill_sequences, bills, budget_lines, cashier_sessions,
+  class_subjects, classes, collector_authorizations,
+  correction_requests, daily_reconciliations, data_quality_issues,
+  delivery_reports, discount_rules, expenses, export_log, fee_items,
+  fee_structure_items, fee_structures, guardians, import_batches,
+  import_rows, leave_requests, mark_corrections, mark_sheets, marks,
+  message_inbox, message_replies, message_templates, notifications,
+  otp_challenges, outbox, payment_allocations, payment_attempts,
+  payments, payroll_runs, permission_overrides, petty_cash_entries,
+  provider_events, ranking_waivers, receipt_sequences, receipts,
+  refunds, reminder_runs, report_card_versions, report_cards,
+  report_schedules, scholarship_rules, school_events, school_notices,
   staff_appraisals, staff_profiles, stock_receipts, store_products,
   store_sale_items, store_sales, student_documents, student_enrolments,
-  student_guardians, student_status_history, students, subject_results,
-  subjects, teaching_assignments, term_results
+  student_guardians, student_notes, student_status_history, students,
+  subject_results, subjects, teaching_assignments, term_closing_items,
+  term_results
 cascade;
+
+delete from auth.mfa_factors;
+delete from auth.recovery_tokens;
 
 -- 2. Identity chain: keep only the director user + Great Step Academy.
 delete from membership_roles

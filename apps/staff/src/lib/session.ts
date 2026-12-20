@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { getSupabase } from '@edutrack/api-client';
 import type { Session } from '@supabase/supabase-js';
+import { queryClient } from '../app/providers';
+import { useActiveSchool } from './active-school';
 
 interface SessionState {
   session: Session | null;
@@ -16,6 +18,14 @@ export const useSessionStore = create<SessionState>((set) => ({
   setLoading: (loading) => set({ loading }),
 }));
 
+let lastUserId: string | null = null;
+
+function clearUserScopedState() {
+  void queryClient.cancelQueries();
+  queryClient.clear();
+  useActiveSchool.getState().setSchoolId(null);
+}
+
 /** Subscribe once to auth state; keep the Zustand session slice current. */
 export function initAuthListener() {
   let supabase: ReturnType<typeof getSupabase>;
@@ -29,14 +39,16 @@ export function initAuthListener() {
     return;
   }
   supabase.auth.getSession().then(({ data }) => {
+    lastUserId = data.session?.user?.id ?? null;
     useSessionStore.getState().setSession(data.session);
   });
   supabase.auth.onAuthStateChange((_event, session) => {
-    useSessionStore.getState().setSession(session);
-    if (!session) {
-      // Clear query cache and IndexedDB on sign-out (shared devices).
-      useSessionStore.getState().setSession(null);
+    const nextUserId = session?.user?.id ?? null;
+    if (!session || (lastUserId && nextUserId !== lastUserId)) {
+      clearUserScopedState();
     }
+    lastUserId = nextUserId;
+    useSessionStore.getState().setSession(session);
   });
 }
 
@@ -45,6 +57,9 @@ export function useSession() {
 }
 
 export async function signOut() {
+  lastUserId = null;
+  clearUserScopedState();
   const supabase = getSupabase();
   await supabase.auth.signOut({ scope: 'global' });
+  useSessionStore.getState().setSession(null);
 }

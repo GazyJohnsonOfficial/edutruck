@@ -886,10 +886,35 @@ export function adminUpdateSchoolProfile(input: {
 // Portal gap wrappers (migrations 0032-0033)
 // ---------------------------------------------------------------------------
 
+export async function uploadStudentDocumentFile(
+  schoolId: string,
+  studentId: string,
+  file: File,
+): Promise<string> {
+  const supabase = getSupabase();
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '_');
+  const path = `${schoolId}/${studentId}/${crypto.randomUUID()}-${safeName}`;
+  const { error } = await supabase.storage.from('documents').upload(path, file, {
+    contentType: file.type || 'application/octet-stream',
+    upsert: false,
+  });
+  if (error) throw toAppError(error);
+  return path;
+}
+
+export async function getSignedDocumentUrl(storagePath: string): Promise<string> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.storage.from('documents').createSignedUrl(storagePath, 60);
+  if (error) throw toAppError(error);
+  if (!data?.signedUrl) throw new Error('Unable to generate signed document URL');
+  return data.signedUrl;
+}
+
 export function adminUploadDocument(input: {
   schoolId: string;
   studentId: string;
   docType: string;
+  storagePath?: string;
   title?: string;
   visibility?: string;
   expiresOn?: string;
@@ -898,6 +923,7 @@ export function adminUploadDocument(input: {
     p_school: input.schoolId,
     p_student: input.studentId,
     p_doc_type: input.docType,
+    p_storage_path: input.storagePath ?? '',
     p_title: input.title ?? null,
     p_visibility: input.visibility ?? 'staff',
     p_expires_on: input.expiresOn ?? null,

@@ -17,8 +17,8 @@
  */
 import { createServer } from 'node:http';
 import { createHash, createHmac, timingSafeEqual, randomUUID, randomBytes } from 'node:crypto';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
+import { join, dirname, resolve, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { sendMail, isMailConfigured } from './mail.mjs';
@@ -269,6 +269,145 @@ const bearer = (req) => {
   const h = req.headers.authorization ?? '';
   return h.startsWith('Bearer ') ? h.slice(7) : null;
 };
+
+// ---------------------------------------------------------------------------
+// Branded transactional email helpers
+// ---------------------------------------------------------------------------
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+async function lookupSchoolBrand({ schoolId = null, userId = null, email = null } = {}) {
+  try {
+    if (schoolId) {
+      const { rows } = await authDb.query(
+        `select name, email from public.schools where id = $1 limit 1`,
+        [schoolId],
+      );
+      if (rows[0]?.name) {
+        return { schoolName: rows[0].name, schoolEmail: rows[0].email ?? null };
+      }
+    }
+    if (userId) {
+      const { rows } = await authDb.query(
+        `select s.name, s.email
+         from public.school_memberships m
+         join public.schools s on s.id = m.school_id
+         where m.user_id = $1 and m.status = 'active'
+         order by m.created_at asc
+         limit 1`,
+        [userId],
+      );
+      if (rows[0]?.name) {
+        return { schoolName: rows[0].name, schoolEmail: rows[0].email ?? null };
+      }
+    }
+    if (email) {
+      const { rows } = await authDb.query(
+        `select s.name, s.email
+         from auth.users u
+         join public.school_memberships m on m.user_id = u.id and m.status = 'active'
+         join public.schools s on s.id = m.school_id
+         where lower(u.email) = lower($1)
+         order by m.created_at asc
+         limit 1`,
+        [email],
+      );
+      if (rows[0]?.name) {
+        return { schoolName: rows[0].name, schoolEmail: rows[0].email ?? null };
+      }
+    }
+  } catch {
+    // Fall back gracefully if school metadata cannot be queried
+  }
+  return { schoolName: 'EduTrack', schoolEmail: null };
+}
+
+function buildBrandedEmail({
+  schoolName = 'EduTrack',
+  heading,
+  recipientName = '',
+  paragraphs = [],
+  ctaLabel = '',
+  ctaUrl = '',
+  securityNote = '',
+}) {
+  const brand = schoolName && schoolName !== 'EduTrack' ? `${schoolName} · EduTrack` : 'EduTrack';
+  const greeting = recipientName ? `Hello ${recipientName},` : 'Hello,';
+  const textLines = [
+    brand,
+    '='.repeat(Math.min(brand.length, 48)),
+    '',
+    greeting,
+    '',
+    ...paragraphs,
+  ];
+  if (ctaLabel && ctaUrl) {
+    textLines.push('', `${ctaLabel}: ${ctaUrl}`);
+  }
+  if (securityNote) {
+    textLines.push('', securityNote);
+  }
+  textLines.push('', `Sent by ${schoolName || 'EduTrack'} via EduTrack School Portal.`);
+
+  const htmlParagraphs = paragraphs
+    .map(
+      (p) =>
+        `<p style="margin:0 0 14px 0;font-size:15px;line-height:1.6;color:#334155;">${escapeHtml(p).replace(/\n/g, '<br/>')}</p>`,
+    )
+    .join('');
+
+  const htmlCta =
+    ctaLabel && ctaUrl
+      ? `<div style="margin:24px 0;">
+           <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;padding:12px 22px;background:#0F172A;color:#FFFFFF;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">${escapeHtml(ctaLabel)}</a>
+         </div>
+         <p style="margin:0 0 14px 0;font-size:12px;line-height:1.5;color:#64748B;word-break:break-all;">
+           If the button above does not open, copy and paste this link into your browser:<br/>
+           <a href="${escapeHtml(ctaUrl)}" style="color:#0F172A;">${escapeHtml(ctaUrl)}</a>
+         </p>`
+      : '';
+
+  const htmlNote = securityNote
+    ? `<div style="margin-top:18px;padding:12px 14px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;line-height:1.5;color:#475569;">${escapeHtml(securityNote)}</div>`
+    : '';
+
+  const html = `<!doctype html>
+<html>
+  <body style="margin:0;padding:24px 12px;background:#F1F5F9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0F172A;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;">
+      <tr>
+        <td style="background:#0F172A;padding:20px 28px;color:#FFFFFF;">
+          <div style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#94A3B8;font-weight:600;">${escapeHtml(schoolName || 'EduTrack')}</div>
+          <div style="margin-top:4px;font-size:18px;font-weight:700;color:#FFFFFF;">${escapeHtml(heading)}</div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:28px;">
+          <p style="margin:0 0 14px 0;font-size:15px;font-weight:600;color:#0F172A;">${escapeHtml(greeting)}</p>
+          ${htmlParagraphs}
+          ${htmlCta}
+          ${htmlNote}
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:16px 28px;background:#F8FAFC;border-top:1px solid #E2E8F0;font-size:12px;color:#64748B;">
+          Sent securely by ${escapeHtml(schoolName || 'EduTrack')} via EduTrack School Management Portal.
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  return {
+    fromName: brand,
+    text: textLines.join('\n'),
+    html,
+  };
+}
 const gotrueError = (res, status, msg, code = 'bad_json') =>
   json(res, status, { code: status, error_code: code, msg });
 
@@ -346,12 +485,35 @@ async function handleAuth(req, res, url) {
            values ($1, $2, now() + interval '1 hour')`,
           [hash, u.id],
         );
-        const link = `${process.env.SITE_URL ?? 'http://localhost:5173'}/reset-password?token=${encodeURIComponent(raw)}`;
+        const siteUrl = String(body.redirect_to || process.env.SITE_URL || 'http://localhost:5173').replace(/\/+$/, '');
+        const resetPath = siteUrl.includes('/reset-password')
+          ? `${siteUrl}${siteUrl.includes('?') ? '&' : '?'}token=${encodeURIComponent(raw)}`
+          : `${siteUrl}/reset-password?token=${encodeURIComponent(raw)}`;
+        const brand = await lookupSchoolBrand({ userId: u.id, email: u.email });
+        const { rows: profRows } = await authDb.query(
+          `select full_name from public.profiles where id = $1 limit 1`,
+          [u.id],
+        ).catch(() => ({ rows: [] }));
+        const recipientName = profRows[0]?.full_name ?? '';
+        const emailContent = buildBrandedEmail({
+          schoolName: brand.schoolName,
+          heading: 'Reset Your Password',
+          recipientName,
+          paragraphs: [
+            `We received a request to reset the password for your ${brand.schoolName} staff account (${u.email}).`,
+            'Use the button below to choose a new password.',
+          ],
+          ctaLabel: 'Choose New Password',
+          ctaUrl: resetPath,
+          securityNote: 'This link expires in 1 hour. If you did not request a password reset, you can safely ignore this message.',
+        });
         await sendMail({
           to: u.email,
-          subject: 'Reset your EduTrack password',
-          text: `Reset your EduTrack staff password:\n\n${link}\n\nThis link expires in 1 hour. If you did not request this, you can ignore this email.`,
-          html: `<p>Reset your EduTrack staff password:</p><p><a href="${link}">Choose a new password</a></p><p>This link expires in 1 hour. If you did not request this, you can ignore this email.</p>`,
+          subject: `${brand.schoolName} — Password Reset Request`,
+          fromName: emailContent.fromName,
+          replyTo: brand.schoolEmail,
+          text: emailContent.text,
+          html: emailContent.html,
         }).catch((e) => console.error('[mail] recover send failed:', e.message));
       }
     }
@@ -448,8 +610,8 @@ async function handleAuth(req, res, url) {
       [claims.sub, factorType, secret, body.friendly_name ?? 'Authenticator App'],
     );
     
-    // Generate QR code data (simplified - in production would use a QR library)
-    const qrCode = `otpauth://totp/EduTrack:${claims.sub}?secret=${secret}&issuer=EduTrack`;
+    const accountLabel = encodeURIComponent(claims.email ?? claims.sub);
+    const qrCode = `otpauth://totp/EduTrack:${accountLabel}?secret=${secret}&issuer=EduTrack`;
     
     return json(res, 200, {
       id: rows[0].id,
@@ -552,10 +714,26 @@ async function handleAuth(req, res, url) {
     });
   }
 
-  // Admin: create auth user (for invite flow) - simplified for dev
+  // Admin: create auth user (for invite flow) - requires service_role or users.invite
   if (path === '/admin/users' && req.method === 'POST') {
     const claims = bearer(req) ? verifyJwt(bearer(req)) : null;
-    if (!claims?.sub) return gotrueError(res, 401, 'invalid JWT', 'bad_jwt');
+    if (!claims?.sub && claims?.role !== 'service_role') {
+      return gotrueError(res, 401, 'invalid JWT', 'bad_jwt');
+    }
+    if (claims.role !== 'service_role') {
+      const { rows: permRows } = await authDb.query(
+        `select 1
+         from public.school_memberships m
+         join public.membership_roles mr on mr.membership_id = m.id and mr.school_id = m.school_id
+         join public.role_permissions rp on rp.role_id = mr.role_id
+         where m.user_id = $1 and m.status = 'active' and rp.permission_key = 'users.invite'
+         limit 1`,
+        [claims.sub],
+      );
+      if (!permRows.length) {
+        return gotrueError(res, 403, 'missing permission: users.invite', 'not_admin');
+      }
+    }
     
     const body = await readBody(req);
     const { email, password, full_name } = body;
@@ -574,6 +752,29 @@ async function handleAuth(req, res, url) {
     );
     
     return json(res, 200, { id: userId, email });
+  }
+
+  // Verify invite / recovery token_hash (used by supabase.auth.verifyOtp)
+  if (path === '/verify' && req.method === 'POST') {
+    const body = await readBody(req);
+    const rawToken = String(body.token_hash ?? body.token ?? '');
+    if (!rawToken) return gotrueError(res, 400, 'token_hash is required', 'invalid_token');
+    const hash = createHash('sha256').update(rawToken).digest('hex');
+    const { rows } = await authDb.query(
+      `update auth.recovery_tokens set used_at = now()
+        where token_hash = $1 and used_at is null and expires_at > now()
+        returning user_id`,
+      [hash],
+    );
+    if (!rows.length) {
+      return gotrueError(res, 400, 'Invalid or expired verification token', 'invalid_token');
+    }
+    await authDb.query(
+      `update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()), updated_at = now()
+        where id = $1`,
+      [rows[0].user_id],
+    );
+    return json(res, 200, await issueSession(rows[0].user_id));
   }
 
   // Other auth endpoints not implemented
@@ -897,6 +1098,298 @@ async function handleRest(req, res, url, claims) {
 }
 
 // ---------------------------------------------------------------------------
+// Storage shim (local disk under .dev-storage/ with permission + signed URLs)
+// ---------------------------------------------------------------------------
+const STORAGE_ROOT = resolve(root, '.dev-storage');
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function safeStorageTarget(bucket, relPath) {
+  if (!/^[a-z0-9-]+$/.test(bucket)) throw new Error('invalid bucket');
+  const clean = normalize(relPath).replace(/^(\.\.(\/|\\|$))+/, '').replace(/^[/\\]+/, '');
+  const full = resolve(STORAGE_ROOT, bucket, clean);
+  const bucketDir = resolve(STORAGE_ROOT, bucket);
+  if (!full.startsWith(bucketDir)) throw new Error('invalid object path');
+  return { full, clean };
+}
+
+function readRawBody(req) {
+  return new Promise((resolveBuf, reject) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => resolveBuf(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+function extractMultipartFile(buf, contentType) {
+  const m = String(contentType ?? '').match(/boundary=(?:"([^"]+)"|([^;\s]+))/i);
+  if (!m) return { data: buf, mime: contentType || 'application/octet-stream' };
+  const boundary = m[1] ?? m[2];
+  const sep = Buffer.from(`--${boundary}`);
+  let pos = buf.indexOf(sep);
+  while (pos !== -1) {
+    const next = buf.indexOf(sep, pos + sep.length);
+    if (next === -1) break;
+    const part = buf.subarray(pos + sep.length, next);
+    const hdrEnd = part.indexOf(Buffer.from('\r\n\r\n'));
+    if (hdrEnd !== -1) {
+      const headersText = part.subarray(0, hdrEnd).toString('utf8');
+      if (/filename="/i.test(headersText) || /name=""/i.test(headersText)) {
+        const ctMatch = headersText.match(/content-type:\s*([^\r\n]+)/i);
+        const body = part.subarray(hdrEnd + 4);
+        const trimmed = body.length >= 2 && body[body.length - 2] === 13 && body[body.length - 1] === 10
+          ? body.subarray(0, body.length - 2)
+          : body;
+        return { data: trimmed, mime: ctMatch?.[1]?.trim() || 'application/octet-stream' };
+      }
+    }
+    pos = next;
+  }
+  return { data: buf, mime: 'application/octet-stream' };
+}
+
+async function checkStoragePerm(claims, bucket, schoolId, write) {
+  if (!claims?.sub) throw Object.assign(new Error('invalid JWT'), { code: '42501' });
+  if (!UUID_RE.test(schoolId)) throw Object.assign(new Error('object path must start with school_id/'), { code: '42501' });
+  const perm = bucket === 'exports'
+    ? 'reports.export'
+    : write
+      ? 'students.edit'
+      : 'students.documents.view';
+  const ok = await withIdentity(claims, async (client) => {
+    const r = await client.query(`select app.has_permission($1, $2) as ok`, [schoolId, perm]);
+    if (r.rows[0]?.ok) return true;
+    if (!write && bucket === 'documents') {
+      const r2 = await client.query(`select app.has_permission($1, 'students.view') as ok`, [schoolId]);
+      return Boolean(r2.rows[0]?.ok);
+    }
+    return false;
+  });
+  if (!ok) throw Object.assign(new Error(`missing permission: ${perm}`), { code: '42501' });
+}
+
+async function handleStorage(req, res, url, claims) {
+  if (req.method === 'OPTIONS') return json(res, 204, undefined);
+  const path = url.pathname.replace(/^\/storage\/v1/, '') || '/';
+
+  // Signed download: GET /object/sign/<bucket>/<path>?token=...
+  if (req.method === 'GET' && path.startsWith('/object/sign/')) {
+    const rest = decodeURIComponent(path.slice('/object/sign/'.length));
+    const slash = rest.indexOf('/');
+    if (slash === -1) return json(res, 400, { message: 'invalid object path' });
+    const bucket = rest.slice(0, slash);
+    const objPath = rest.slice(slash + 1);
+    const token = url.searchParams.get('token');
+    const verified = token ? verifyJwt(token) : null;
+    if (!verified || verified.bucket !== bucket || verified.path !== objPath) {
+      return json(res, 403, { message: 'invalid or expired signed URL' });
+    }
+    const { full } = safeStorageTarget(bucket, objPath);
+    if (!existsSync(full)) return json(res, 404, { message: 'object not found' });
+    const metaPath = `${full}.meta.json`;
+    const meta = existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, 'utf8')) : {};
+    const data = readFileSync(full);
+    res.writeHead(200, {
+      'content-type': meta.mime || 'application/octet-stream',
+      'content-length': String(data.length),
+      'content-disposition': 'inline',
+      'access-control-allow-origin': '*',
+    });
+    res.end(data);
+    return;
+  }
+
+  // Create signed URL: POST /object/sign/<bucket>/<path>
+  if (req.method === 'POST' && path.startsWith('/object/sign/')) {
+    const rest = decodeURIComponent(path.slice('/object/sign/'.length));
+    const slash = rest.indexOf('/');
+    if (slash === -1) return json(res, 400, { message: 'invalid object path' });
+    const bucket = rest.slice(0, slash);
+    const objPath = rest.slice(slash + 1);
+    const schoolId = objPath.split('/')[0] ?? '';
+    await checkStoragePerm(claims, bucket, schoolId, false);
+    const { full, clean } = safeStorageTarget(bucket, objPath);
+    if (!existsSync(full)) return json(res, 404, { message: 'object not found' });
+    const body = await readBody(req);
+    const ttl = Math.min(Math.max(Number(body.expiresIn ?? 60), 10), 3600);
+    const now = Math.floor(Date.now() / 1000);
+    const token = signJwt({ bucket, path: clean, iat: now, exp: now + ttl });
+    return json(res, 200, { signedURL: `/object/sign/${bucket}/${clean}?token=${encodeURIComponent(token)}` });
+  }
+
+  // Upload object: POST/PUT /object/<bucket>/<path>
+  if ((req.method === 'POST' || req.method === 'PUT') && path.startsWith('/object/')) {
+    const rest = decodeURIComponent(path.slice('/object/'.length));
+    const slash = rest.indexOf('/');
+    if (slash === -1) return json(res, 400, { message: 'invalid object path' });
+    const bucket = rest.slice(0, slash);
+    const objPath = rest.slice(slash + 1);
+    const schoolId = objPath.split('/')[0] ?? '';
+    await checkStoragePerm(claims, bucket, schoolId, true);
+    const { full, clean } = safeStorageTarget(bucket, objPath);
+    const upsert = String(req.headers['x-upsert'] ?? '').toLowerCase() === 'true';
+    if (existsSync(full) && !upsert && req.method === 'POST') {
+      return json(res, 409, { error: 'Duplicate', message: 'The resource already exists' });
+    }
+    const raw = await readRawBody(req);
+    const ct = req.headers['content-type'] ?? '';
+    const extracted = ct.includes('multipart/form-data')
+      ? extractMultipartFile(raw, ct)
+      : { data: raw, mime: ct || 'application/octet-stream' };
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, extracted.data);
+    writeFileSync(`${full}.meta.json`, JSON.stringify({ mime: extracted.mime, size: extracted.data.length }));
+    return json(res, 200, { Key: `${bucket}/${clean}`, Id: clean });
+  }
+
+  // Delete object(s): DELETE /object/<bucket>
+  if (req.method === 'DELETE' && path.startsWith('/object/')) {
+    const bucket = decodeURIComponent(path.slice('/object/'.length)).split('/')[0] ?? '';
+    const body = await readBody(req);
+    const prefixes = Array.isArray(body.prefixes) ? body.prefixes : [];
+    for (const p of prefixes) {
+      const schoolId = String(p).split('/')[0] ?? '';
+      await checkStoragePerm(claims, bucket, schoolId, true);
+      const { full } = safeStorageTarget(bucket, String(p));
+      if (existsSync(full)) rmSync(full, { force: true });
+      if (existsSync(`${full}.meta.json`)) rmSync(`${full}.meta.json`, { force: true });
+    }
+    return json(res, 200, prefixes.map((name) => ({ name })));
+  }
+
+  return json(res, 404, { message: `storage endpoint not implemented: ${req.method} ${path}` });
+}
+
+// ---------------------------------------------------------------------------
+// Outbox email dispatcher (delivers pending email outbox rows via SMTP)
+// ---------------------------------------------------------------------------
+let flushingOutbox = false;
+async function flushOutbox() {
+  if (flushingOutbox) return;
+  flushingOutbox = true;
+  try {
+    const { rows } = await authDb.query(
+      `select o.id, o.school_id, o.to_address, o.template_key, o.payload
+       from public.outbox o
+       where o.channel = 'email' and o.status = 'pending' and o.next_attempt_at <= now()
+       order by o.created_at asc
+       limit 20`,
+    );
+    const siteUrl = process.env.SITE_URL ?? 'http://localhost:5173';
+    for (const row of rows) {
+      try {
+        const brand = await lookupSchoolBrand({
+          schoolId: row.school_id,
+          userId: row.payload?.user_id ?? null,
+          email: row.to_address,
+        });
+        const { rows: profileLookup } = await authDb.query(
+          `select full_name from public.profiles where lower(email) = lower($1) limit 1`,
+          [row.to_address],
+        ).catch(() => ({ rows: [] }));
+        const recipientName = String(
+          row.payload?.full_name ?? profileLookup[0]?.full_name ?? '',
+        ).trim();
+
+        let subject = `${brand.schoolName} Notification`;
+        let emailContent = null;
+
+        if (row.template_key === 'staff_invite') {
+          const { rows: uRows } = await authDb.query(
+            `select id from auth.users where lower(email) = lower($1) limit 1`,
+            [row.to_address],
+          );
+          if (uRows[0]) {
+            const raw = randomBytes(32).toString('base64url');
+            const hash = createHash('sha256').update(raw).digest('hex');
+            await authDb.query(
+              `insert into auth.recovery_tokens (token_hash, user_id, expires_at)
+               values ($1, $2, now() + interval '72 hours')`,
+              [hash, uRows[0].id],
+            );
+            const link = `${siteUrl}/accept-invite?token_hash=${encodeURIComponent(raw)}&type=invite`;
+            subject = `Invitation to join ${brand.schoolName} on EduTrack`;
+            emailContent = buildBrandedEmail({
+              schoolName: brand.schoolName,
+              heading: 'Staff Portal Invitation',
+              recipientName,
+              paragraphs: [
+                `You have been invited to access the ${brand.schoolName} staff workspace on EduTrack with the account ${row.to_address}.`,
+                'Accept your invitation below to activate your profile and set your password.',
+              ],
+              ctaLabel: 'Accept Invitation',
+              ctaUrl: link,
+              securityNote: 'This invitation link expires in 72 hours. Contact your school administrator if you need a new link.',
+            });
+          }
+        } else if (row.template_key === 'password_reset') {
+          const userId = row.payload?.user_id;
+          if (userId) {
+            const raw = randomBytes(32).toString('base64url');
+            const hash = createHash('sha256').update(raw).digest('hex');
+            await authDb.query(
+              `insert into auth.recovery_tokens (token_hash, user_id, expires_at)
+               values ($1, $2, now() + interval '1 hour')`,
+              [hash, userId],
+            );
+            const link = `${siteUrl}/reset-password?token=${encodeURIComponent(raw)}`;
+            subject = `${brand.schoolName} — Password Reset`;
+            emailContent = buildBrandedEmail({
+              schoolName: brand.schoolName,
+              heading: 'Password Reset Requested',
+              recipientName,
+              paragraphs: [
+                `A password reset was initiated for your ${brand.schoolName} staff account (${row.to_address}).`,
+                'Click the button below to choose a new password.',
+              ],
+              ctaLabel: 'Reset Password',
+              ctaUrl: link,
+              securityNote: 'This link expires in 1 hour. If you did not expect this email, contact your school administrator.',
+            });
+          }
+        } else {
+          const bodyText = String(row.payload?.body ?? '').trim();
+          subject = String(row.payload?.subject ?? `${brand.schoolName} Notice`);
+          if (bodyText) {
+            emailContent = buildBrandedEmail({
+              schoolName: brand.schoolName,
+              heading: subject,
+              recipientName,
+              paragraphs: bodyText.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean),
+            });
+          }
+        }
+
+        if (isMailConfigured() && emailContent) {
+          await sendMail({
+            to: row.to_address,
+            subject,
+            fromName: emailContent.fromName,
+            replyTo: brand.schoolEmail,
+            text: emailContent.text,
+            html: emailContent.html,
+          });
+        }
+        await authDb.query(
+          `update public.outbox set status = 'sent', attempts = attempts + 1, updated_at = now() where id = $1`,
+          [row.id],
+        );
+      } catch (err) {
+        await authDb.query(
+          `update public.outbox set status = case when attempts >= 2 then 'failed' else 'pending' end,
+             attempts = attempts + 1, next_attempt_at = now() + interval '1 minute', updated_at = now()
+           where id = $1`,
+          [row.id],
+        ).catch(() => {});
+        console.error('[outbox] failed row', row.id, err.message);
+      }
+    }
+  } finally {
+    flushingOutbox = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Gateway + boot
 // ---------------------------------------------------------------------------
 const server = createServer(async (req, res) => {
@@ -907,10 +1400,15 @@ const server = createServer(async (req, res) => {
       const token = bearer(req);
       const claims = token ? verifyJwt(token) : null;
       if (token && !claims) return gotrueError(res, 401, 'invalid JWT', 'bad_jwt');
-      return await handleRest(req, res, url, claims);
+      const result = await handleRest(req, res, url, claims);
+      if (url.pathname.startsWith('/rest/v1/rpc/')) void flushOutbox();
+      return result;
     }
     if (url.pathname.startsWith('/storage/v1')) {
-      return json(res, 501, { message: 'storage is not implemented in the dev stack' });
+      const token = bearer(req);
+      const claims = token ? verifyJwt(token) : null;
+      if (token && !claims) return gotrueError(res, 401, 'invalid JWT', 'bad_jwt');
+      return await handleStorage(req, res, url, claims);
     }
     return json(res, 404, { message: `not found: ${url.pathname}` });
   } catch (e) {
@@ -940,11 +1438,15 @@ for (const app of ['staff', 'parent', 'platform']) {
   );
 }
 
+setInterval(() => void flushOutbox(), 5000).unref();
+void flushOutbox();
+
 server.listen(PORT, () => {
   console.log(`EduTrack dev stack listening on http://127.0.0.1:${PORT}`);
-  console.log('  /auth/v1  GoTrue-compatible auth shim');
-  console.log(`  mail      ${isMailConfigured() ? 'SMTP configured' : 'NOT configured (emails logged only)'}`);
-  console.log('  /rest/v1  PostgREST-subset REST shim (real RLS)');
+  console.log('  /auth/v1     GoTrue-compatible auth shim (+ /verify)');
+  console.log(`  mail/outbox  ${isMailConfigured() ? 'SMTP configured' : 'NOT configured (emails logged only)'}`);
+  console.log('  /rest/v1     PostgREST-subset REST shim (real RLS)');
+  console.log('  /storage/v1  Local signed-URL object storage (.dev-storage/)');
   console.log('Wrote VITE_SUPABASE_* to apps/{staff,parent,platform}/.env.local');
   console.log('Restart vite dev servers to pick up env.');
 });

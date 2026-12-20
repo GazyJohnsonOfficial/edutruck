@@ -219,6 +219,16 @@ async function verify() {
     check('teacher lacks users.manage', !teacherPerms.includes('users.manage'));
     check('teacher has marks.enter', teacherPerms.includes('marks.enter'));
 
+    const adminPerms = await myPerms(adminA, 'aal2');
+    check(
+      'administrator lacks finance execution & marks entry',
+      !adminPerms.includes('payments.record') &&
+        !adminPerms.includes('payments.verify') &&
+        !adminPerms.includes('discounts.approve') &&
+        !adminPerms.includes('refunds.approve') &&
+        !adminPerms.includes('marks.enter'),
+    );
+
     const countStudents = async (userId) =>
       asUser(userId, 'aal2', async () => {
         const r = await db.query(`select count(*)::int c from public.students`);
@@ -256,6 +266,112 @@ async function verify() {
 
     const inviteOk = await tryInvite(adminA, 'new2@verify-a.test');
     check('administrator can invite users', inviteOk === 'ok', String(inviteOk));
+
+    // ---- Cross-school & privilege-escalation checks on 0044 RPCs ----
+    const schoolB = (
+      await db.query(
+        `insert into public.schools (name, slug) values ('Verify School B', 'verify-b') returning id`,
+      )
+    ).rows[0].id;
+    await db.query(`select app.seed_school_defaults('${schoolB}')`);
+    const adminB = await mkUser('admin@verify-b.test');
+    const roleBId = (
+      await db.query(`select id from public.roles where school_id = $1 and key = 'administrator'`, [schoolB])
+    ).rows[0].id;
+    const mB = (
+      await db.query(
+        `insert into public.school_memberships (school_id, user_id, status) values ($1,$2,'active') returning id`,
+        [schoolB, adminB],
+      )
+    ).rows[0].id;
+    await db.query(
+      `insert into public.membership_roles (school_id, membership_id, role_id) values ($1,$2,$3)`,
+      [schoolB, mB, roleBId],
+    );
+    const customRoleA = (
+      await db.query(
+        `insert into public.roles (school_id, key, name, is_system) values ($1,'custom_a','Custom A',false) returning id`,
+        [schoolA],
+      )
+    ).rows[0].id;
+    const teacherRoleA = await roleId('teacher');
+
+    const tryRpc = async (userId, sql, params = []) =>
+      asUser(userId, 'aal2', async () => {
+        await db.query('savepoint rpc_sp');
+        let msg = 'ok';
+        try {
+          await db.query(sql, params);
+          await db.query('release savepoint rpc_sp');
+        } catch (e) {
+          msg = e.message;
+          await db.query('rollback to savepoint rpc_sp');
+        }
+        return msg;
+      });
+
+    const crossRolePerm = await tryRpc(
+      adminB,
+      `select public.admin_set_role_permission($1, $2, 'students.view', true)`,
+      [schoolB, customRoleA],
+    );
+    check('admin B cannot edit school A role permissions', crossRolePerm !== 'ok', crossRolePerm);
+
+    const sysRoleEdit = await tryRpc(
+      adminA,
+      `select public.admin_set_role_permission($1, $2, 'students.view', true)`,
+      [schoolA, teacherRoleA],
+    );
+    check('system roles cannot be edited directly', sysRoleEdit.includes('system roles'), sysRoleEdit);
+
+    const crossMfaReset = await tryRpc(
+      adminB,
+      `select public.admin_reset_user_mfa($1, $2)`,
+      [schoolB, adminA],
+    );
+    check('admin B cannot reset MFA of school A user', crossMfaReset !== 'ok', crossMfaReset);
+
+    const crossAssignRole = await tryRpc(
+      adminB,
+      `select public.admin_assign_role($1, $2, $3)`,
+      [schoolB, adminB, customRoleA],
+    );
+    check('admin B cannot assign school A role', crossAssignRole !== 'ok', crossAssignRole);
+
+    const crossPwReset = await tryRpc(
+      adminB,
+      `select public.admin_send_password_reset($1, $2)`,
+      [schoolB, adminA],
+    );
+    check('admin B cannot send password reset for school A user', crossPwReset !== 'ok', crossPwReset);
+
+    // Inviter with only users.invite cannot escalate via admin_invite_user
+    const inviterB = await mkUser('inviter@verify-b.test');
+    const inviterRole = (
+      await db.query(
+        `insert into public.roles (school_id, key, name, is_system) values ($1,'inviter_only','Inviter Only',false) returning id`,
+        [schoolB],
+      )
+    ).rows[0].id;
+    await db.query(`insert into public.role_permissions (role_id, permission_key) values ($1, 'users.invite')`, [
+      inviterRole,
+    ]);
+    const mInvB = (
+      await db.query(
+        `insert into public.school_memberships (school_id, user_id, status) values ($1,$2,'active') returning id`,
+        [schoolB, inviterB],
+      )
+    ).rows[0].id;
+    await db.query(
+      `insert into public.membership_roles (school_id, membership_id, role_id) values ($1,$2,$3)`,
+      [schoolB, mInvB, inviterRole],
+    );
+    const escInvite = await tryRpc(
+      inviterB,
+      `select public.admin_invite_user($1, 'esc@verify-b.test', 'Esc', 'director')`,
+      [schoolB],
+    );
+    check('users.invite-only user cannot invite as director', escInvite.includes('cannot assign roles'), escInvite);
   } finally {
     await db.query('rollback');
     await db.end();
