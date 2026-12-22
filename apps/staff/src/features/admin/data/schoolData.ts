@@ -1,10 +1,14 @@
 export type SchoolNavTab =
-  | 'Dashboard'
+  | 'Home'
   | 'Students'
-  | 'Academics'
-  | 'People'
+  | 'Guardians'
+  | 'Structure'
+  | 'Attendance'
+  | 'Users'
   | 'Comms'
-  | 'Settings';
+  | 'Reports'
+  | 'Settings'
+  | 'Oversight';
 
 export type StudentStatus = 'Active' | 'Suspended' | 'Withdrawn' | 'Graduated';
 
@@ -192,7 +196,15 @@ export interface MarksSubmission {
   teacher: string;
   enteredBy: string;
   reviewedBy?: string | undefined;
-  status: 'Not Started' | 'Draft' | 'Submitted' | 'Reviewed' | 'Approved' | 'Published' | 'Late' | 'Returned';
+  status:
+    | 'Not Started'
+    | 'Draft'
+    | 'Submitted'
+    | 'Reviewed'
+    | 'Approved'
+    | 'Published'
+    | 'Late'
+    | 'Returned';
   submittedAge: string;
   studentsScored: number;
   totalStudents: number;
@@ -501,6 +513,90 @@ export interface AttendanceTrendPoint {
   marksPct: number;
 }
 
+export interface StatusRequestItem {
+  id: string;
+  studentId: string;
+  studentName: string;
+  admissionNo: string;
+  requestedStatus: string;
+  effectiveDate: string;
+  reason: string;
+  status: string;
+  decisionNote?: string | null;
+  createdAt: string;
+}
+
+export interface PromotionBatchRecord {
+  id: string;
+  title: string;
+  sourceClassId: string;
+  sourceClassName: string | null;
+  status: string;
+  createdAt: string;
+  items: {
+    id: string;
+    studentId: string;
+    studentName: string;
+    admissionNo: string;
+    proposedClassId: string | null;
+    disposition: string;
+    note: string | null;
+  }[];
+}
+
+export interface RecordCorrectionItem {
+  id: string;
+  studentId: string;
+  studentName: string;
+  requestedByLabel: string;
+  fieldName: string;
+  oldValue: string | null;
+  newValue: string;
+  reason: string;
+  documentPath: string | null;
+  status: string;
+  createdAt: string;
+}
+
+export interface HouseGroupItem {
+  id: string;
+  kind: string;
+  name: string;
+  patronName: string | null;
+  description: string | null;
+  memberCount: number;
+}
+
+export interface GeneratedLetterItem {
+  id: string;
+  studentId: string;
+  studentName: string;
+  letterType: string;
+  referenceNo: string;
+  recipientName: string | null;
+  bodyPreview: string;
+  createdAt: string;
+}
+
+export interface AccessReviewItem {
+  id: string;
+  reviewerName: string;
+  usersReviewed: number;
+  issuesFlagged: number;
+  checklist: Record<string, unknown>;
+  summary: string;
+  createdAt: string;
+}
+
+export interface SupportRequestItem {
+  id: string;
+  pagePath: string;
+  subject: string;
+  details: string;
+  status: string;
+  createdAt: string;
+}
+
 export function formatCurrency(value: number, options?: { decimals?: number }): string {
   const decimals = options?.decimals ?? 0;
   return `GH₵${Math.abs(value).toLocaleString('en-US', {
@@ -521,7 +617,7 @@ export function isValidGhanaPhone(phone: string): boolean {
 }
 
 export function computeCompetitionPositions<T extends { id: string; score: number }>(
-  items: T[]
+  items: T[],
 ): Record<string, string> {
   const sorted = [...items].sort((a, b) => b.score - a.score);
   const result: Record<string, string> = {};
@@ -534,10 +630,10 @@ export function computeCompetitionPositions<T extends { id: string; score: numbe
       currentRank % 10 === 1 && currentRank % 100 !== 11
         ? 'st'
         : currentRank % 10 === 2 && currentRank % 100 !== 12
-        ? 'nd'
-        : currentRank % 10 === 3 && currentRank % 100 !== 13
-        ? 'rd'
-        : 'th';
+          ? 'nd'
+          : currentRank % 10 === 3 && currentRank % 100 !== 13
+            ? 'rd'
+            : 'th';
     result[item.id] = `${currentRank}${suffix} of ${sorted.length}`;
   });
   return result;

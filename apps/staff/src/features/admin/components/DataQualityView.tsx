@@ -13,11 +13,7 @@ import {
   UserX,
 } from 'lucide-react';
 import { todayIso as todayIsoDate } from '../data/schoolData';
-import type {
-  GuardianRecord,
-  SchoolClass,
-  StudentRecord,
-} from '../data/schoolData';
+import type { GuardianRecord, SchoolClass, StudentRecord } from '../data/schoolData';
 
 interface DataQualityViewProps {
   students: StudentRecord[];
@@ -60,17 +56,11 @@ export function DataQualityView({
   const todayIso = todayIsoDate();
 
   const missingGuardianStudents = useMemo(
-    () =>
-      students.filter(
-        (s) => s.guardians.length === 0 || s.guardians.some((g) => !g.verified)
-      ),
-    [students]
+    () => students.filter((s) => s.guardians.length === 0 || s.guardians.some((g) => !g.verified)),
+    [students],
   );
 
-  const unassignedStudents = useMemo(
-    () => students.filter((s) => !s.classId),
-    [students]
-  );
+  const unassignedStudents = useMemo(() => students.filter((s) => !s.classId), [students]);
 
   const duplicatePairs = useMemo(() => {
     const pairs: DuplicatePair[] = [];
@@ -83,7 +73,7 @@ export function DataQualityView({
           a.lastName.toLowerCase() === b.lastName.toLowerCase();
         const sameDob = a.dob === b.dob;
         const sharedPhone = a.guardians.some((ga) =>
-          b.guardians.some((gb) => gb.phone === ga.phone)
+          b.guardians.some((gb) => gb.phone === ga.phone),
         );
         if ((sameName && sameDob) || (sameDob && sharedPhone)) {
           const pairKey = [a.id, b.id].sort().join('::');
@@ -137,15 +127,14 @@ export function DataQualityView({
             <h2 className="text-[18px] font-semibold text-[#111827] tracking-tight">
               Data Quality & Record Hygiene
             </h2>
-            <p className="text-[12.5px] text-[#6B7280] mt-0.5">
-              Detect and resolve incomplete student records, duplicate entries, and expired documents in one click.
+            <p className="text-sm text-[#6B7280] mt-0.5">
+              Detect and resolve incomplete student records, duplicate entries, and expired
+              documents in one click.
             </p>
           </div>
           <span
-            className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold tabular-nums inline-flex items-center gap-1.5 ${
-              totalIssues === 0
-                ? 'bg-[#ECFDF5] text-[#059669]'
-                : 'bg-[#FEF3C7] text-[#B45309]'
+            className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold tabular-nums inline-flex items-center gap-1.5 ${
+              totalIssues === 0 ? 'bg-[#ECFDF5] text-[#059669]' : 'bg-[#FEF3C7] text-[#B45309]'
             }`}
           >
             {totalIssues === 0 ? (
@@ -163,68 +152,80 @@ export function DataQualityView({
             type="button"
             onClick={() => setFilter(filter === 'guardians' ? 'all' : 'guardians')}
             className={`bg-white rounded-[12px] p-3.5 border text-left transition-colors cursor-pointer ${
-              filter === 'guardians' ? 'border-[#6C47FF]' : 'border-[#E8EAF0]/70 hover:border-[#D7DAE4]'
+              filter === 'guardians'
+                ? 'border-[#6C47FF]'
+                : 'border-[#E8EAF0]/70 hover:border-[#D7DAE4]'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[12px] font-medium text-[#4B5563]">Missing / Unverified Guardians</span>
+              <span className="text-[13px] font-medium text-[#4B5563]">
+                Missing / Unverified Guardians
+              </span>
               <UserX className="w-4 h-4 text-[#D97706]" />
             </div>
             <p className="mt-1.5 text-[24px] font-semibold text-[#111827] tabular-nums">
               {missingGuardianStudents.length}
             </p>
-            <p className="mt-1 text-[11px] text-[#6B7280]">Click to filter</p>
+            <p className="mt-1 text-xs text-[#6B7280]">Click to filter</p>
           </button>
 
           <button
             type="button"
             onClick={() => setFilter(filter === 'unassigned' ? 'all' : 'unassigned')}
             className={`bg-white rounded-[12px] p-3.5 border text-left transition-colors cursor-pointer ${
-              filter === 'unassigned' ? 'border-[#6C47FF]' : 'border-[#E8EAF0]/70 hover:border-[#D7DAE4]'
+              filter === 'unassigned'
+                ? 'border-[#6C47FF]'
+                : 'border-[#E8EAF0]/70 hover:border-[#D7DAE4]'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[12px] font-medium text-[#4B5563]">Students Without a Class</span>
+              <span className="text-[13px] font-medium text-[#4B5563]">
+                Students Without a Class
+              </span>
               <GraduationCap className="w-4 h-4 text-[#E11D48]" />
             </div>
             <p className="mt-1.5 text-[24px] font-semibold text-[#111827] tabular-nums">
               {unassignedStudents.length}
             </p>
-            <p className="mt-1 text-[11px] text-[#6B7280]">Click to filter</p>
+            <p className="mt-1 text-xs text-[#6B7280]">Click to filter</p>
           </button>
 
           <button
             type="button"
             onClick={() => setFilter(filter === 'duplicates' ? 'all' : 'duplicates')}
             className={`bg-white rounded-[12px] p-3.5 border text-left transition-colors cursor-pointer ${
-              filter === 'duplicates' ? 'border-[#6C47FF]' : 'border-[#E8EAF0]/70 hover:border-[#D7DAE4]'
+              filter === 'duplicates'
+                ? 'border-[#6C47FF]'
+                : 'border-[#E8EAF0]/70 hover:border-[#D7DAE4]'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[12px] font-medium text-[#4B5563]">Duplicate Suspects</span>
+              <span className="text-[13px] font-medium text-[#4B5563]">Duplicate Suspects</span>
               <CopyCheck className="w-4 h-4 text-[#6C47FF]" />
             </div>
             <p className="mt-1.5 text-[24px] font-semibold text-[#111827] tabular-nums">
               {duplicatePairs.length}
             </p>
-            <p className="mt-1 text-[11px] text-[#6B7280]">Click to filter</p>
+            <p className="mt-1 text-xs text-[#6B7280]">Click to filter</p>
           </button>
 
           <button
             type="button"
             onClick={() => setFilter(filter === 'documents' ? 'all' : 'documents')}
             className={`bg-white rounded-[12px] p-3.5 border text-left transition-colors cursor-pointer ${
-              filter === 'documents' ? 'border-[#6C47FF]' : 'border-[#E8EAF0]/70 hover:border-[#D7DAE4]'
+              filter === 'documents'
+                ? 'border-[#6C47FF]'
+                : 'border-[#E8EAF0]/70 hover:border-[#D7DAE4]'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[12px] font-medium text-[#4B5563]">Expired Documents</span>
+              <span className="text-[13px] font-medium text-[#4B5563]">Expired Documents</span>
               <FileWarning className="w-4 h-4 text-[#0284C7]" />
             </div>
             <p className="mt-1.5 text-[24px] font-semibold text-[#111827] tabular-nums">
               {expiredDocs.length}
             </p>
-            <p className="mt-1 text-[11px] text-[#6B7280]">Click to filter</p>
+            <p className="mt-1 text-xs text-[#6B7280]">Click to filter</p>
           </button>
         </div>
 
@@ -243,7 +244,7 @@ export function DataQualityView({
               key={chip.id}
               type="button"
               onClick={() => setFilter(chip.id)}
-              className={`px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-full text-[13px] font-medium transition-colors cursor-pointer ${
                 filter === chip.id
                   ? 'bg-[#0D0C22] text-white'
                   : 'bg-[#F4F5F8] text-[#4B5563] hover:bg-[#EAECEF]'
@@ -258,11 +259,12 @@ export function DataQualityView({
       {totalIssues === 0 && (
         <section className="bg-white rounded-[22px] p-10 border border-[#E8EAF0]/90 text-center">
           <CheckCircle2 className="w-10 h-10 text-[#059669] mx-auto" />
-          <h3 className="mt-3 text-[16px] font-semibold text-[#111827]">
+          <h3 className="mt-3 text-[17px] sm:text-lg font-semibold text-[#111827]">
             Zero Data Quality Issues Remaining
           </h3>
-          <p className="mt-1 text-[13px] text-[#6B7280]">
-            All active students have verified guardians, assigned classes, unique records, and valid documents.
+          <p className="mt-1 text-sm text-[#6B7280]">
+            All active students have verified guardians, assigned classes, unique records, and valid
+            documents.
           </p>
         </section>
       )}
@@ -275,7 +277,7 @@ export function DataQualityView({
               <h3 className="text-[15.5px] font-semibold text-[#111827]">
                 Missing or Unverified Guardians
               </h3>
-              <p className="text-[12px] text-[#6B7280]">
+              <p className="text-[13px] text-[#6B7280]">
                 Link a guardian from the directory or verify pending contact details in one click.
               </p>
             </div>
@@ -297,14 +299,14 @@ export function DataQualityView({
                       <span className="text-[14px] font-semibold text-[#111827]">
                         {s.firstName} {s.lastName}
                       </span>
-                      <span className="text-[12px] text-[#6B7280] tabular-nums">
+                      <span className="text-[13px] text-[#6B7280] tabular-nums">
                         {s.admissionNo} · {s.className}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] text-[11px] font-medium">
+                      <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] text-xs font-medium">
                         {hasNone ? 'No Guardian Linked' : 'Unverified Link'}
                       </span>
                     </div>
-                    <p className="text-[12px] text-[#6B7280] mt-1">
+                    <p className="text-[13px] text-[#6B7280] mt-1">
                       {hasNone
                         ? 'Emergency contact and parent app alerts are inactive until a guardian is linked.'
                         : `${unverifiedG?.name} (${unverifiedG?.phone}) is awaiting verification.`}
@@ -318,7 +320,7 @@ export function DataQualityView({
                         onChange={(e) =>
                           setGuardianChoiceMap((prev) => ({ ...prev, [s.id]: e.target.value }))
                         }
-                        className="px-3 py-1.5 rounded-full bg-[#F4F5F8] text-[12px] text-[#111827]"
+                        className="px-3 py-1.5 rounded-full bg-[#F4F5F8] text-[13px] text-[#111827]"
                       >
                         {guardians.map((g) => (
                           <option key={g.id} value={g.id}>
@@ -329,7 +331,7 @@ export function DataQualityView({
                       <button
                         type="button"
                         onClick={() => onQuickLinkGuardian(s.id, selectedGuardianId)}
-                        className="px-4 py-1.5 rounded-full bg-[#0D0C22] hover:bg-[#1E1C3A] text-white text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                        className="px-4 py-1.5 rounded-full bg-[#0D0C22] hover:bg-[#1E1C3A] text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <UserCheck className="w-3.5 h-3.5" />
                         Link & Verify
@@ -340,7 +342,7 @@ export function DataQualityView({
                       <button
                         type="button"
                         onClick={() => onVerifyExistingGuardian(s.id, unverifiedG.guardianId)}
-                        className="px-4 py-1.5 rounded-full bg-[#0D0C22] hover:bg-[#1E1C3A] text-white text-[12px] font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                        className="px-4 py-1.5 rounded-full bg-[#0D0C22] hover:bg-[#1E1C3A] text-white text-[13px] font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                       >
                         <UserCheck className="w-3.5 h-3.5" />
                         Verify Guardian Link
@@ -361,8 +363,9 @@ export function DataQualityView({
             <h3 className="text-[15.5px] font-semibold text-[#111827]">
               Students Without an Assigned Class
             </h3>
-            <p className="text-[12px] text-[#6B7280]">
-              Assign a class immediately so these students appear on daily registers and mark sheets.
+            <p className="text-[13px] text-[#6B7280]">
+              Assign a class immediately so these students appear on daily registers and mark
+              sheets.
             </p>
           </div>
 
@@ -379,14 +382,14 @@ export function DataQualityView({
                       <span className="text-[14px] font-semibold text-[#111827]">
                         {s.firstName} {s.lastName}
                       </span>
-                      <span className="text-[12px] text-[#6B7280] tabular-nums">
+                      <span className="text-[13px] text-[#6B7280] tabular-nums">
                         {s.admissionNo}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full bg-[#FFF1F2] text-[#E11D48] text-[11px] font-medium">
+                      <span className="px-2 py-0.5 rounded-full bg-[#FFF1F2] text-[#E11D48] text-xs font-medium">
                         Unassigned
                       </span>
                     </div>
-                    <p className="text-[12px] text-[#6B7280] mt-1">
+                    <p className="text-[13px] text-[#6B7280] mt-1">
                       Admitted {s.admissionDate} · Previous school: {s.previousSchool}
                     </p>
                   </div>
@@ -397,7 +400,7 @@ export function DataQualityView({
                       onChange={(e) =>
                         setClassChoiceMap((prev) => ({ ...prev, [s.id]: e.target.value }))
                       }
-                      className="px-3 py-1.5 rounded-full bg-[#F4F5F8] text-[12px] text-[#111827]"
+                      className="px-3 py-1.5 rounded-full bg-[#F4F5F8] text-[13px] text-[#111827]"
                     >
                       {classes.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -408,7 +411,7 @@ export function DataQualityView({
                     <button
                       type="button"
                       onClick={() => onAssignClass(s.id, targetClassId)}
-                      className="px-4 py-1.5 rounded-full bg-[#0D0C22] hover:bg-[#1E1C3A] text-white text-[12px] font-medium cursor-pointer"
+                      className="px-4 py-1.5 rounded-full bg-[#0D0C22] hover:bg-[#1E1C3A] text-white text-[13px] font-medium cursor-pointer"
                     >
                       Assign Class
                     </button>
@@ -424,9 +427,12 @@ export function DataQualityView({
       {showDuplicates && duplicatePairs.length > 0 && (
         <section className="bg-white rounded-[22px] p-5 sm:p-6 border border-[#E8EAF0]/90">
           <div className="mb-3">
-            <h3 className="text-[15.5px] font-semibold text-[#111827]">Duplicate Student Suspects</h3>
-            <p className="text-[12px] text-[#6B7280]">
-              Compare matching records and merge duplicates while keeping attendance, fees, and history on the primary record.
+            <h3 className="text-[15.5px] font-semibold text-[#111827]">
+              Duplicate Student Suspects
+            </h3>
+            <p className="text-[13px] text-[#6B7280]">
+              Compare matching records and merge duplicates while keeping attendance, fees, and
+              history on the primary record.
             </p>
           </div>
 
@@ -437,7 +443,7 @@ export function DataQualityView({
                 className="p-4 rounded-[16px] border border-[#ECEEF2] space-y-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#6C47FF]">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#6C47FF]">
                     <AlertTriangle className="w-4 h-4" />
                     {pair.reason}
                   </span>
@@ -445,23 +451,23 @@ export function DataQualityView({
                     <button
                       type="button"
                       onClick={() => setDismissedPairs((prev) => [...prev, pair.pairKey])}
-                      className="px-3.5 py-1.5 rounded-full bg-[#F4F5F8] hover:bg-[#EAECEF] text-[12px] font-medium text-[#374151] cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-full bg-[#F4F5F8] hover:bg-[#EAECEF] text-[13px] font-medium text-[#374151] cursor-pointer"
                     >
                       Not a Duplicate
                     </button>
                     <button
                       type="button"
                       onClick={() => onMergeDuplicate(pair.primary.id, pair.suspect.id)}
-                      className="px-4 py-1.5 rounded-full bg-[#0D0C22] hover:bg-[#1E1C3A] text-white text-[12px] font-medium cursor-pointer"
+                      className="px-4 py-1.5 rounded-full bg-[#0D0C22] hover:bg-[#1E1C3A] text-white text-[13px] font-medium cursor-pointer"
                     >
                       Merge & Keep {pair.primary.admissionNo}
                     </button>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[12.5px]">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
                   <div className="p-3 rounded-[12px] bg-[#ECFDF5]/60 border border-[#A7F3D0]/70">
-                    <span className="text-[11px] font-semibold text-[#059669]">
+                    <span className="text-xs font-semibold text-[#059669]">
                       PRIMARY RECORD (KEEP)
                     </span>
                     <p className="font-semibold text-[#111827] mt-1">
@@ -475,7 +481,7 @@ export function DataQualityView({
                   </div>
 
                   <div className="p-3 rounded-[12px] bg-[#FFF1F2]/60 border border-[#FECDD3]/80">
-                    <span className="text-[11px] font-semibold text-[#E11D48]">
+                    <span className="text-xs font-semibold text-[#E11D48]">
                       SUSPECT DUPLICATE (ARCHIVE)
                     </span>
                     <p className="font-semibold text-[#111827] mt-1">
@@ -501,8 +507,9 @@ export function DataQualityView({
             <h3 className="text-[15.5px] font-semibold text-[#111827]">
               Expired Compliance & Medical Documents
             </h3>
-            <p className="text-[12px] text-[#6B7280]">
-              Renew validity dates after reviewing paperwork or trigger an instant guardian re-upload request.
+            <p className="text-[13px] text-[#6B7280]">
+              Renew validity dates after reviewing paperwork or trigger an instant guardian
+              re-upload request.
             </p>
           </div>
 
@@ -517,14 +524,12 @@ export function DataQualityView({
                 >
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-[14px] font-semibold text-[#111827]">
-                        {doc.title}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full bg-[#FFF1F2] text-[#E11D48] text-[11px] font-medium tabular-nums">
+                      <span className="text-[14px] font-semibold text-[#111827]">{doc.title}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#FFF1F2] text-[#E11D48] text-xs font-medium tabular-nums">
                         Expired {doc.expiryDate}
                       </span>
                     </div>
-                    <p className="text-[12px] text-[#6B7280] mt-1">
+                    <p className="text-[13px] text-[#6B7280] mt-1">
                       Student: {student.firstName} {student.lastName} ({student.admissionNo} ·{' '}
                       {student.className}) · Type: {doc.type}
                     </p>
@@ -536,12 +541,9 @@ export function DataQualityView({
                       disabled={alreadyRequested}
                       onClick={() => {
                         setRequestedDocs((prev) => [...prev, reqKey]);
-                        onRequestDocReupload(
-                          `${student.firstName} ${student.lastName}`,
-                          doc.title
-                        );
+                        onRequestDocReupload(`${student.firstName} ${student.lastName}`, doc.title);
                       }}
-                      className={`px-3.5 py-1.5 rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 ${
+                      className={`px-3.5 py-1.5 rounded-full text-[13px] font-medium inline-flex items-center gap-1.5 ${
                         alreadyRequested
                           ? 'bg-[#ECFDF5] text-[#059669] cursor-default'
                           : 'bg-[#F4F5F8] hover:bg-[#EAECEF] text-[#111827] cursor-pointer'
@@ -553,7 +555,7 @@ export function DataQualityView({
                     <button
                       type="button"
                       onClick={() => onRenewDocument(student.id, doc.id)}
-                      className="px-4 py-1.5 rounded-full bg-[#0D0C22] hover:bg-[#1E1C3A] text-white text-[12px] font-medium cursor-pointer"
+                      className="px-4 py-1.5 rounded-full bg-[#0D0C22] hover:bg-[#1E1C3A] text-white text-[13px] font-medium cursor-pointer"
                     >
                       Renew (+1 Year)
                     </button>

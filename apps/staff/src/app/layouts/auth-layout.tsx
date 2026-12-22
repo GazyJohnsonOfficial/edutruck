@@ -1,5 +1,6 @@
 import { Navigate, Outlet } from 'react-router';
 import { useSession } from '../../lib/session';
+import { BrandPreloader } from '../../components/BrandPreloader';
 
 /** Unauthenticated area: sign-in, MFA, recovery, invite. */
 export function AuthLayout() {
@@ -10,9 +11,5 @@ export function AuthLayout() {
 }
 
 export function FullPageSpinner() {
-  return (
-    <div className="flex min-h-screen items-center justify-center">
-      <p className="text-slate-500">Loading…</p>
-    </div>
-  );
+  return <BrandPreloader label="Signing in to workspace…" />;
 }

@@ -12,7 +12,9 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@edutrack/api-client": "workspace:*",
     "@edutrack/ui": "workspace:*",
+    "lucide-react": "^1.92.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

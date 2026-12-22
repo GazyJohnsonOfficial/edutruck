@@ -16,12 +16,13 @@
  * Usage: node scripts/dev-stack.mjs   (then set VITE_SUPABASE_URL=http://127.0.0.1:54321)
  */
 import { createServer } from 'node:http';
-import { createHash, createHmac, timingSafeEqual, randomUUID, randomBytes } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual, randomUUID, randomBytes, randomInt } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { join, dirname, resolve, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { sendMail, isMailConfigured } from './mail.mjs';
+import { sendSms, isSmsConfigured } from './sms.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 try {
@@ -42,6 +43,7 @@ const pgBase = {
 };
 // Auth shim verifies passwords as the DB owner (auth.users is not exposed).
 const authDb = new pg.Client(pgBase);
+const realtimeDb = new pg.Client(pgBase);
 // REST shim connects as `authenticator` and SET ROLEs per request (like PostgREST).
 const restPool = new pg.Pool({
   ...pgBase,
@@ -49,6 +51,7 @@ const restPool = new pg.Pool({
   password: 'edutrack-dev-authenticator',
   max: 10,
 });
+const realtimeClients = new Set();
 
 // ---------------------------------------------------------------------------
 // JWT helpers (HS256, zero deps)
@@ -414,6 +417,8 @@ const gotrueError = (res, status, msg, code = 'bad_json') =>
 // ---------------------------------------------------------------------------
 // Auth shim (GoTrue subset)
 // ---------------------------------------------------------------------------
+const loginAttemptTracker = new Map();
+
 async function handleAuth(req, res, url) {
   const path = url.pathname.replace(/^\/auth\/v1/, '') || '/';
   const q = url.searchParams;
@@ -426,14 +431,28 @@ async function handleAuth(req, res, url) {
     const body = await readBody(req);
     const grant = q.get('grant_type');
     if (grant === 'password') {
+      const em = String(body.email ?? '').toLowerCase().trim();
+      const rec = loginAttemptTracker.get(em);
+      if (rec && rec.lockedUntil > Date.now()) {
+        const mins = Math.ceil((rec.lockedUntil - Date.now()) / 60000);
+        return gotrueError(res, 429, `Account temporarily locked after 5 failed attempts. Try again in ${mins} minute(s).`, 'too_many_requests');
+      }
       const { rows } = await authDb.query(
         `select id from auth.users
           where email = $1
             and encrypted_password = crypt($2, encrypted_password)
             and email_confirmed_at is not null`,
-        [body.email, body.password],
+        [em, body.password],
       );
-      if (!rows.length) return gotrueError(res, 400, 'Invalid login credentials', 'invalid_credentials');
+      if (!rows.length) {
+        const nextCount = (rec?.count ?? 0) + 1;
+        loginAttemptTracker.set(em, {
+          count: nextCount,
+          lockedUntil: nextCount >= 5 ? Date.now() + 15 * 60 * 1000 : 0,
+        });
+        return gotrueError(res, 400, 'Invalid login credentials', 'invalid_credentials');
+      }
+      loginAttemptTracker.delete(em);
       return json(res, 200, await issueSession(rows[0].id));
     }
     if (grant === 'refresh_token') {
@@ -467,6 +486,228 @@ async function handleAuth(req, res, url) {
   }
 
   if (path === '/logout' && req.method === 'POST') return json(res, 204, undefined);
+
+  if (path === '/school-brand' && req.method === 'GET') {
+    const { rows } = await authDb.query(
+      `select id, name,
+              coalesce(settings -> 'schoolProfile' ->> 'phone', '') as phone,
+              coalesce(settings -> 'schoolProfile' ->> 'email', '') as email
+       from public.schools
+       order by created_at asc
+       limit 1`,
+    );
+    return json(res, 200, rows[0] ?? { id: null, name: 'EduTrack Academy', phone: '', email: '' });
+  }
+
+  // Parent SMS OTP (Ghana +233 provisioned guardians only; never discloses existence)
+  if (path === '/otp' && req.method === 'POST') {
+    const body = await readBody(req);
+    const rawPhone = String(body.phone ?? '').replace(/[\s()-]/g, '').trim();
+    const deviceKey = String(body.deviceKey ?? req.headers['user-agent'] ?? 'web').slice(0, 120);
+    if (!/^\+233[235]\d{8}$/.test(rawPhone)) {
+      return json(res, 400, {
+        code: 'invalid_phone',
+        message: 'Enter a valid Ghana +233 mobile number (9 digits after +233).',
+      });
+    }
+
+    // Rate limit: 30s cooldown per phone number & max 10 requests per 15 min per phone/device
+    const { rows: phoneCooldownRows } = await authDb.query(
+      `select extract(epoch from (now() - max(created_at)))::int as since_last
+       from auth.phone_otp_rate
+       where phone_e164 = $1
+         and created_at > now() - interval '15 minutes'`,
+      [rawPhone],
+    );
+    const { rows: recentReqs } = await authDb.query(
+      `select count(*)::int as cnt
+       from auth.phone_otp_rate
+       where (phone_e164 = $1 or device_key = $2)
+         and created_at > now() - interval '15 minutes'`,
+      [rawPhone, deviceKey],
+    );
+    const sinceLast = phoneCooldownRows[0]?.since_last ?? null;
+    const cnt = recentReqs[0]?.cnt ?? 0;
+    if (sinceLast !== null && sinceLast < 25) {
+      const wait = Math.max(1, 30 - sinceLast);
+      return json(res, 429, {
+        code: 'rate_limited',
+        message: `Please wait ${wait} seconds before requesting another code.`,
+        waitSeconds: wait,
+      });
+    }
+    if (cnt >= 10) {
+      return json(res, 429, {
+        code: 'rate_limited',
+        message: 'Too many code requests right now. Please wait 15 minutes and try again.',
+        waitSeconds: 900,
+      });
+    }
+
+    await authDb.query(
+      `insert into auth.phone_otp_rate (phone_e164, device_key) values ($1, $2)`,
+      [rawPhone, deviceKey],
+    );
+
+    const { rows: gRows } = await authDb.query(
+      `select g.id, g.school_id, g.full_name, s.name as school_name
+       from public.guardians g
+       join public.schools s on s.id = g.school_id
+       where g.phone_e164 = $1
+       limit 1`,
+      [rawPhone],
+    );
+
+    if (gRows[0]) {
+      const code = String(randomInt(100000, 999999));
+      const codeHash = createHash('sha256').update(`${rawPhone}:${code}`).digest('hex');
+      await authDb.query(
+        `insert into auth.phone_otps (phone_e164, code_hash, expires_at)
+         values ($1, $2, now() + interval '5 minutes')`,
+        [rawPhone, codeHash],
+      );
+      await sendSms({
+        to: rawPhone,
+        senderName: gRows[0].school_name,
+        message: `Your EduTrack parent verification code is ${code}. Valid for 5 minutes. Never share this code.`,
+      }).catch((e) => console.error('[sms] parent otp error:', e.message));
+
+      await authDb.query(
+        `insert into public.outbox (school_id, channel, to_address, template_key, payload, status, provider_ref, idempotency_key)
+         values ($1, 'sms', $2, 'parent_otp', jsonb_build_object('gateway_state', $3::text), 'sent', $4, $5)`,
+        [
+          gRows[0].school_id,
+          rawPhone,
+          isSmsConfigured() ? 'live_api' : 'awaiting_sms_api',
+          `otp-${Date.now()}`,
+          `otp:${rawPhone}:${Date.now()}:${randomBytes(4).toString('hex')}`,
+        ],
+      );
+    }
+
+    // Privacy rule: identical response whether the number exists or not
+    return json(res, 200, { ok: true, waitSeconds: 30, expiresInSeconds: 300 });
+  }
+
+  if (path === '/verify-phone' && req.method === 'POST') {
+    const body = await readBody(req);
+    const rawPhone = String(body.phone ?? '').replace(/[\s()-]/g, '').trim();
+    const code = String(body.code ?? '').replace(/\D/g, '').trim();
+    const deviceLabel = String(body.deviceLabel ?? 'Mobile Browser').slice(0, 80);
+
+    if (!/^\+233[235]\d{8}$/.test(rawPhone)) {
+      return json(res, 400, { code: 'invalid_phone', message: 'Enter a valid Ghana +233 phone number.' });
+    }
+    if (!/^\d{6}$/.test(code)) {
+      return json(res, 400, { code: 'invalid_code', message: 'Enter the 6-digit SMS code.' });
+    }
+
+    const { rows: gRows } = await authDb.query(
+      `select g.id, g.school_id, g.full_name, g.user_id, s.name as school_name
+       from public.guardians g
+       join public.schools s on s.id = g.school_id
+       where g.phone_e164 = $1
+       order by g.created_at asc`,
+      [rawPhone],
+    );
+
+    if (!gRows.length) {
+      return json(res, 400, {
+        code: 'number_not_recognised',
+        message: 'We could not confirm this phone number with the school. Please leave your details below for the office to check.',
+      });
+    }
+
+    const { rows: otpRows } = await authDb.query(
+      `select id, code_hash, attempts, expires_at
+       from auth.phone_otps
+       where phone_e164 = $1 and used_at is null
+       order by created_at desc
+       limit 1`,
+      [rawPhone],
+    );
+    const otp = otpRows[0];
+    if (!otp || new Date(otp.expires_at).getTime() < Date.now()) {
+      return json(res, 400, {
+        code: 'code_expired',
+        message: 'That verification code has expired or is invalid. Request a new code to continue.',
+      });
+    }
+    if (otp.attempts >= 5) {
+      return json(res, 429, {
+        code: 'too_many_attempts',
+        message: 'Too many wrong attempts on this code. Please wait 2 minutes and request a new code.',
+        waitSeconds: 120,
+      });
+    }
+
+    const candidateHash = createHash('sha256').update(`${rawPhone}:${code}`).digest('hex');
+    if (candidateHash !== otp.code_hash) {
+      const nextAttempts = otp.attempts + 1;
+      await authDb.query(`update auth.phone_otps set attempts = $2 where id = $1`, [otp.id, nextAttempts]);
+      const left = Math.max(0, 5 - nextAttempts);
+      return json(res, 400, {
+        code: 'wrong_code',
+        message: left > 0
+          ? `That code does not match. ${left} attempt(s) left before waiting for a new code.`
+          : 'Too many wrong attempts. Wait 2 minutes and request a new code.',
+      });
+    }
+
+    await authDb.query(`update auth.phone_otps set used_at = now() where id = $1`, [otp.id]);
+
+    let userId = gRows.find((r) => r.user_id)?.user_id ?? null;
+    if (!userId) {
+      const { rows: existingUser } = await authDb.query(
+        `select id from auth.users where phone = $1 limit 1`,
+        [rawPhone],
+      );
+      if (existingUser[0]) {
+        userId = existingUser[0].id;
+      } else {
+        const phoneHash = createHash('sha256').update(rawPhone).digest('hex').slice(0, 12);
+        const synthEmail = `parent.${phoneHash}@parent.edutrack.local`;
+        const inserted = await authDb.query(
+          `insert into auth.users (instance_id, aud, role, email, phone, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
+           values ('00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', $1, $2, now(), '{"provider":"sms"}'::jsonb, jsonb_build_object('full_name', $3::text, 'is_parent', true))
+           returning id`,
+          [synthEmail, rawPhone, gRows[0].full_name],
+        );
+        userId = inserted.rows[0].id;
+      }
+    }
+
+    await authDb.query(
+      `insert into public.profiles (id, email, full_name, phone_e164)
+       select id, email, coalesce($2::text, 'Parent / Guardian'), $3::text
+       from auth.users where id = $1
+       on conflict (id) do update set
+         phone_e164 = coalesce(excluded.phone_e164, public.profiles.phone_e164),
+         full_name = coalesce(nullif(public.profiles.full_name, ''), excluded.full_name)`,
+      [userId, gRows[0].full_name, rawPhone],
+    );
+
+    await authDb.query(
+      `update public.guardians set user_id = $1 where phone_e164 = $2 and (user_id is null or user_id = $1)`,
+      [userId, rawPhone],
+    );
+
+    const { rows: devRows } = await authDb.query(
+      `insert into public.parent_devices (user_id, phone_e164, device_label, user_agent, is_trusted, last_active_at)
+       values ($1, $2, $3, $4, true, now())
+       returning id`,
+      [userId, rawPhone, deviceLabel, String(req.headers['user-agent'] ?? '').slice(0, 200)],
+    );
+
+    await authDb.query(
+      `insert into public.notifications (school_id, user_id, type, title, body)
+       values ($1, $2, 'security', 'New Device Signed In', $3)`,
+      [gRows[0].school_id, userId, `Signed in on ${deviceLabel}. If this wasn't you, sign out all devices in Account settings.`],
+    );
+
+    const sess = await issueSession(userId);
+    return json(res, 200, { ...sess, device_id: devRows[0]?.id ?? null });
+  }
 
   if (path === '/recover' && req.method === 'POST') {
     const body = await readBody(req);
@@ -1261,19 +1502,25 @@ async function handleStorage(req, res, url, claims) {
 }
 
 // ---------------------------------------------------------------------------
-// Outbox email dispatcher (delivers pending email outbox rows via SMTP)
+// Outbox dispatcher (delivers pending Email + SMS outbox rows)
 // ---------------------------------------------------------------------------
 let flushingOutbox = false;
+let flushPendingAgain = false;
 async function flushOutbox() {
-  if (flushingOutbox) return;
+  if (flushingOutbox) {
+    flushPendingAgain = true;
+    return;
+  }
   flushingOutbox = true;
   try {
-    const { rows } = await authDb.query(
-      `select o.id, o.school_id, o.to_address, o.template_key, o.payload
+    do {
+      flushPendingAgain = false;
+      const { rows } = await authDb.query(
+      `select o.id, o.school_id, o.channel, o.to_address, o.template_key, o.payload
        from public.outbox o
-       where o.channel = 'email' and o.status = 'pending' and o.next_attempt_at <= now()
+       where o.channel in ('email', 'sms') and o.status = 'pending' and o.next_attempt_at <= now()
        order by o.created_at asc
-       limit 20`,
+       limit 30`,
     );
     const siteUrl = process.env.SITE_URL ?? 'http://localhost:5173';
     for (const row of rows) {
@@ -1281,8 +1528,39 @@ async function flushOutbox() {
         const brand = await lookupSchoolBrand({
           schoolId: row.school_id,
           userId: row.payload?.user_id ?? null,
-          email: row.to_address,
+          email: row.channel === 'email' ? row.to_address : null,
         });
+
+        if (row.channel === 'sms') {
+          const subjectPart = String(row.payload?.subject ?? '').trim();
+          const bodyPart = String(row.payload?.message ?? row.payload?.body ?? '').trim();
+          const rawMsg =
+            bodyPart || subjectPart || `${brand.schoolName} Notification`;
+          const prefixed =
+            subjectPart && !rawMsg.toLowerCase().startsWith(subjectPart.toLowerCase())
+              ? `[${brand.schoolName}] ${subjectPart}: ${rawMsg}`
+              : `[${brand.schoolName}] ${rawMsg}`;
+          const smsRes = await sendSms({
+            to: row.to_address,
+            message: prefixed,
+            senderName: brand.schoolName,
+          });
+          await authDb.query(
+            `update public.outbox
+             set status = 'sent',
+                 provider_ref = $2,
+                 payload = coalesce(payload, '{}'::jsonb) || jsonb_build_object(
+                   'gateway_state', $3::text,
+                   'normalized_to', $4::text
+                 ),
+                 attempts = attempts + 1,
+                 updated_at = now()
+             where id = $1`,
+            [row.id, smsRes.providerRef, smsRes.gatewayState, smsRes.to],
+          );
+          continue;
+        }
+
         const { rows: profileLookup } = await authDb.query(
           `select full_name from public.profiles where lower(email) = lower($1) limit 1`,
           [row.to_address],
@@ -1360,8 +1638,9 @@ async function flushOutbox() {
           }
         }
 
+        let mailDelivered = false;
         if (isMailConfigured() && emailContent) {
-          await sendMail({
+          const r = await sendMail({
             to: row.to_address,
             subject,
             fromName: emailContent.fromName,
@@ -1369,24 +1648,85 @@ async function flushOutbox() {
             text: emailContent.text,
             html: emailContent.html,
           });
+          mailDelivered = Boolean(r?.delivered);
         }
         await authDb.query(
-          `update public.outbox set status = 'sent', attempts = attempts + 1, updated_at = now() where id = $1`,
-          [row.id],
+          `update public.outbox
+           set status = 'sent',
+               provider_ref = $2,
+               payload = coalesce(payload, '{}'::jsonb) || jsonb_build_object(
+                 'gateway_state', $3::text
+               ),
+               attempts = attempts + 1,
+               updated_at = now()
+           where id = $1`,
+          [
+            row.id,
+            mailDelivered ? `smtp-${Date.now()}` : `mail-sandbox-${Date.now()}`,
+            mailDelivered ? 'smtp_sent' : 'mail_dev_logged',
+          ],
         );
       } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const permanentValidation = msg.toLowerCase().includes('invalid sms recipient');
         await authDb.query(
-          `update public.outbox set status = case when attempts >= 2 then 'failed' else 'pending' end,
+          `update public.outbox set status = case when $3::boolean or attempts >= 2 then 'failed' else 'pending' end,
+             payload = coalesce(payload, '{}'::jsonb) || jsonb_build_object('last_error', $2::text),
              attempts = attempts + 1, next_attempt_at = now() + interval '1 minute', updated_at = now()
            where id = $1`,
-          [row.id],
+          [row.id, msg.slice(0, 200), permanentValidation],
         ).catch(() => {});
-        console.error('[outbox] failed row', row.id, err.message);
+        console.error('[outbox] failed row', row.id, msg);
       }
     }
+    } while (flushPendingAgain);
   } finally {
     flushingOutbox = false;
   }
+}
+
+async function handleRealtimeSse(req, res, url) {
+  const token = url.searchParams.get('token') ?? bearer(req);
+  const claims = token ? verifyJwt(token) : null;
+  if (!claims?.sub) return gotrueError(res, 401, 'valid session token required for realtime stream', 'bad_jwt');
+
+  const { rows: memRows } = await authDb.query(
+    `select school_id from public.school_memberships where user_id = $1 and status = 'active'
+     union
+     select distinct sg.school_id
+     from public.guardians g
+     join public.student_guardians sg on sg.guardian_id = g.id and sg.school_id = g.school_id
+     where g.user_id = $1 and sg.verification_status = 'verified'`,
+    [claims.sub],
+  );
+  const schoolIds = new Set(memRows.map((r) => String(r.school_id)));
+
+  res.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache, no-transform',
+    connection: 'keep-alive',
+    'access-control-allow-origin': '*',
+    'x-accel-buffering': 'no',
+  });
+  res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, smsGatewayReady: isSmsConfigured(), emailSmtpReady: isMailConfigured() })}\n\n`);
+
+  const client = { res, userId: String(claims.sub), schoolIds };
+  realtimeClients.add(client);
+
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': keepalive\n\n');
+    } catch {
+      clearInterval(heartbeat);
+      realtimeClients.delete(client);
+    }
+  }, 25000);
+  heartbeat.unref?.();
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    realtimeClients.delete(client);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1395,6 +1735,19 @@ async function flushOutbox() {
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   try {
+    if (req.method === 'OPTIONS') {
+      return json(res, 204);
+    }
+    if (url.pathname === '/realtime/v1/events' && req.method === 'GET') {
+      return await handleRealtimeSse(req, res, url);
+    }
+    if (url.pathname === '/realtime/v1/status' && req.method === 'GET') {
+      return json(res, 200, {
+        smsGatewayReady: isSmsConfigured(),
+        emailSmtpReady: isMailConfigured(),
+        connectedClients: realtimeClients.size,
+      });
+    }
     if (url.pathname.startsWith('/auth/v1')) return await handleAuth(req, res, url);
     if (url.pathname.startsWith('/rest/v1')) {
       const token = bearer(req);
@@ -1417,6 +1770,31 @@ const server = createServer(async (req, res) => {
 });
 
 await authDb.connect();
+await realtimeDb.connect();
+await realtimeDb.query('listen edutrack_realtime');
+realtimeDb.on('notification', (msg) => {
+  if (!msg.payload) return;
+  let parsed = null;
+  try {
+    parsed = JSON.parse(msg.payload);
+  } catch {
+    return;
+  }
+  const eventStr = `event: db_change\ndata: ${msg.payload}\n\n`;
+  for (const client of realtimeClients) {
+    if (parsed.table === 'notifications' && parsed.userId && parsed.userId !== client.userId) {
+      continue;
+    }
+    if (parsed.schoolId && client.schoolIds.size > 0 && !client.schoolIds.has(String(parsed.schoolId))) {
+      continue;
+    }
+    try {
+      client.res.write(eventStr);
+    } catch {
+      realtimeClients.delete(client);
+    }
+  }
+});
 await restPool.query('select 1');
 await authDb.query(
   `create table if not exists auth.recovery_tokens (
@@ -1424,6 +1802,25 @@ await authDb.query(
      user_id uuid not null references auth.users (id) on delete cascade,
      expires_at timestamptz not null,
      used_at timestamptz,
+     created_at timestamptz not null default now()
+   )`,
+);
+await authDb.query(
+  `create table if not exists auth.phone_otps (
+     id uuid primary key default gen_random_uuid(),
+     phone_e164 text not null,
+     code_hash text not null,
+     attempts int not null default 0,
+     expires_at timestamptz not null,
+     used_at timestamptz,
+     created_at timestamptz not null default now()
+   )`,
+);
+await authDb.query(
+  `create table if not exists auth.phone_otp_rate (
+     id uuid primary key default gen_random_uuid(),
+     phone_e164 text not null,
+     device_key text not null,
      created_at timestamptz not null default now()
    )`,
 );
@@ -1445,6 +1842,8 @@ server.listen(PORT, () => {
   console.log(`EduTrack dev stack listening on http://127.0.0.1:${PORT}`);
   console.log('  /auth/v1     GoTrue-compatible auth shim (+ /verify)');
   console.log(`  mail/outbox  ${isMailConfigured() ? 'SMTP configured' : 'NOT configured (emails logged only)'}`);
+  console.log(`  sms/outbox   ${isSmsConfigured() ? 'Live SMS API configured' : 'Staging mode (SMS API not ready — validated & logged)'}`);
+  console.log('  /realtime/v1 Server-Sent Events live Postgres LISTEN/NOTIFY stream');
   console.log('  /rest/v1     PostgREST-subset REST shim (real RLS)');
   console.log('  /storage/v1  Local signed-URL object storage (.dev-storage/)');
   console.log('Wrote VITE_SUPABASE_* to apps/{staff,parent,platform}/.env.local');

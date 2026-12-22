@@ -11,6 +11,16 @@ import { SchoolSelectPage } from '../features/auth/pages/school-select-page';
 import { RoleHomeRedirect } from '../features/home/role-home-redirect';
 import { DirectorGate } from '../features/director/director-gate';
 import { AdminGate } from '../features/admin/admin-gate';
+import { HeadteacherGate } from '../features/headteacher/headteacher-gate';
+import { TeacherGate } from '../features/teacher/teacher-gate';
+import { FinanceGate } from '../features/finance/finance-gate';
+import { HrGate } from '../features/hr/hr-gate';
+import { StoreGate } from '../features/store/store-gate';
+import {
+  AnalyticsTranscriptsPortal,
+  GateWelfareAdmissionsPortal,
+  SpendingPortal,
+} from '../features/modules/RemainingPhasesPortals';
 import { NotFoundPage } from '../app/pages/not-found-page';
 
 /**
@@ -40,6 +50,20 @@ export const router = createBrowserRouter([
         children: [
           { path: '/app', element: <DirectorGate /> },
           { path: '/app/admin', element: <AdminGate /> },
+          { path: '/app/headteacher', element: <HeadteacherGate /> },
+          { path: '/app/headteacher/*', element: <HeadteacherGate /> },
+          { path: '/app/teacher', element: <TeacherGate /> },
+          { path: '/app/teacher/*', element: <TeacherGate /> },
+          { path: '/app/finance', element: <FinanceGate /> },
+          { path: '/app/finance/*', element: <FinanceGate /> },
+          { path: '/app/hr', element: <HrGate /> },
+          { path: '/app/hr/*', element: <HrGate /> },
+          { path: '/app/store', element: <StoreGate /> },
+          { path: '/app/store/*', element: <StoreGate /> },
+          { path: '/app/operations', element: <GateWelfareAdmissionsPortal /> },
+          { path: '/app/spending', element: <SpendingPortal /> },
+          { path: '/app/analytics', element: <AnalyticsTranscriptsPortal /> },
+          { path: '/app/home', element: <RoleHomeRedirect /> },
           { path: '/app/home/:role', element: <RoleHomeRedirect /> },
           { path: '/app/notifications', element: <PlaceholderPage title="Notifications" /> },
           { path: '/app/me', element: <PlaceholderPage title="My profile" /> },

@@ -18,40 +18,83 @@ export function AppShell() {
   const setSchoolId = useActiveSchool((s) => s.setSchoolId);
   const [searchParams] = useSearchParams();
 
-  // Resolve active school: ?school= param → sole membership → picker.
-  useEffect(() => {
-    if (!memberships) return;
-    const requested = searchParams.get('school');
-    const match = memberships.find((m) => m.membership.school_id === requested);
-    if (match) {
-      setSchoolId(match.membership.school_id);
-      return;
+  // Resolve active school synchronously from ?school= param or sole membership
+  // so single-school staff never bounce through /school-select on first render.
+  const requested = searchParams.get('school');
+  const resolvedSchoolId = useMemo(() => {
+    if (!memberships) return schoolId;
+    if (requested && memberships.some((m) => m.membership.school_id === requested)) {
+      return requested;
     }
-    if (!schoolId && memberships.length === 1) {
-      setSchoolId(memberships[0]!.membership.school_id);
+    if (schoolId && memberships.some((m) => m.membership.school_id === schoolId)) {
+      return schoolId;
     }
-  }, [memberships, searchParams, schoolId, setSchoolId]);
+    if (memberships.length === 1) {
+      return memberships[0]!.membership.school_id;
+    }
+    return null;
+  }, [memberships, requested, schoolId]);
 
+  useEffect(() => {
+    if (resolvedSchoolId && resolvedSchoolId !== schoolId) {
+      setSchoolId(resolvedSchoolId);
+    }
+  }, [resolvedSchoolId, schoolId, setSchoolId]);
+
+  const activeSchoolId = resolvedSchoolId;
   const school = useMemo(
-    () => memberships?.find((m) => m.membership.school_id === schoolId),
-    [memberships, schoolId],
+    () => memberships?.find((m) => m.membership.school_id === activeSchoolId),
+    [memberships, activeSchoolId],
   );
   const { permissions, loading: permissionsLoading } = usePermissions();
   const { pathname } = useLocation();
-  // The executive portal and the administrator portal ship their own
+  // The executive, administrator, and teacher portals ship their own
   // full-screen chrome — render them bare.
   const isExecutiveHome = pathname === '/app' && permissions.has('dashboard.leadership');
+  const isHeadteacherPortal =
+    pathname.startsWith('/app/headteacher') ||
+    (pathname === '/app' &&
+      !permissions.has('dashboard.leadership') &&
+      (permissions.has('dashboard.leadership.view') || permissions.has('marks.approve')));
   const isAdminPortal =
     pathname.startsWith('/app/admin') ||
     (pathname === '/app' && permissions.has('school.settings.manage'));
+  const isTeacherPortal =
+    pathname.startsWith('/app/teacher') ||
+    (pathname === '/app' &&
+      !permissions.has('dashboard.leadership') &&
+      !permissions.has('dashboard.leadership.view') &&
+      !permissions.has('school.settings.manage') &&
+      (permissions.has('marks.enter') ||
+        permissions.has('students.view.assigned') ||
+        permissions.has('attendance.take')));
+  const isFinancePortal =
+    pathname.startsWith('/app/finance') ||
+    (pathname === '/app' && permissions.has('dashboard.finance'));
+  const isHrPortal =
+    pathname.startsWith('/app/hr') || (pathname === '/app' && permissions.has('dashboard.hr'));
 
   if (loading) return <FullPageSpinner />;
   if (!session) return <Navigate to="/login" replace />;
-  if (membershipsLoading || (schoolId && permissionsLoading)) return <FullPageSpinner />;
-  if (!schoolId) return <Navigate to="/school-select" replace />;
+  if (
+    membershipsLoading ||
+    (activeSchoolId && (permissionsLoading || activeSchoolId !== schoolId))
+  ) {
+    return <FullPageSpinner />;
+  }
+  if (!activeSchoolId) return <Navigate to="/school-select" replace />;
   if (!school) return <Navigate to="/school-select" replace />;
 
-  if (isExecutiveHome || isAdminPortal) return <Outlet />;
+  if (
+    isExecutiveHome ||
+    isHeadteacherPortal ||
+    isAdminPortal ||
+    isTeacherPortal ||
+    isFinancePortal ||
+    isHrPortal
+  ) {
+    return <Outlet />;
+  }
 
   return (
     <div className="flex min-h-screen">

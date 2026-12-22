@@ -1,1165 +1,1267 @@
-/* eslint-disable @typescript-eslint/ban-ts-comment -- verbatim reference port, see below */
-// @ts-nocheck - verbatim port of reference admin UI (was compiled without strict mode)
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowUpRight,
-  BellRing,
-  ChevronLeft,
-  ChevronRight,
-  FileCheck2,
-  Megaphone,
-  Pause,
-  Play,
-  TrendingUp,
+  AlertTriangle,
+  ArrowRight,
+  Calendar,
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  Inbox,
+  KeyRound,
+  Mail,
+  Moon,
+  RotateCcw,
+  Send,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sun,
+  Sunrise,
+  Users,
+  X,
 } from 'lucide-react';
+import { AttendanceChart } from './AttendanceChart';
 import {
-  formatCurrency,
+  isValidGhanaPhone,
   type AttendanceCorrectionItem,
-  type AttendanceTrendPoint,
   type AttendanceRegisterRow,
+  type AttendanceTrendPoint,
   type CalendarEventItem,
-  type FeeChangeRequest,
+  type GuardianRecord,
   type LinkVerificationItem,
-  type MarkCorrectionRequest,
-  type MarksSubmission,
+  type MessageInboxItem,
   type NoticeItem,
+  type RecordCorrectionItem,
   type RoleChangeRequest,
   type SchoolClass,
   type SchoolNavTab,
-  type StaffMember,
+  type StatusRequestItem,
   type StudentRecord,
+  type UserAccount,
 } from '../data/schoolData';
-import { AttendanceChart } from './AttendanceChart';
 
 interface DashboardViewProps {
-  periodScope: string;
-  currentTermName?: string | undefined;
+  initialSubTab?: string | undefined;
   students: StudentRecord[];
   classes: SchoolClass[];
-  staff: StaffMember[];
-  registers: AttendanceRegisterRow[];
-  marksSubmissions: MarksSubmission[];
+  guardians: GuardianRecord[];
   linkQueue: LinkVerificationItem[];
-  corrections: MarkCorrectionRequest[];
+  registers: AttendanceRegisterRow[];
   attendanceCorrections: AttendanceCorrectionItem[];
+  recordCorrections: RecordCorrectionItem[];
+  statusRequests: StatusRequestItem[];
   roleRequests: RoleChangeRequest[];
-  feeRequests: FeeChangeRequest[];
+  users: UserAccount[];
   notices: NoticeItem[];
+  inbox: MessageInboxItem[];
   events: CalendarEventItem[];
-  publishedClassesCount?: number;
-  currentUserName?: string | undefined;
-  feesCollectedToday?: number | undefined;
   trendData: Record<'1W' | '1M' | 'Term', AttendanceTrendPoint[]>;
+  schoolName: string;
+  currentTermName: string;
+  adminName?: string;
   onNavigate: (tab: SchoolNavTab, subSection?: string) => void;
-  onRemindTeacher: (submission: MarksSubmission) => void;
-  onInlineApproveMarks: (id: string) => void;
-  onInlineReturnMarks: (id: string) => void;
-  onInlineVerifyLink: (id: string, approve: boolean) => void;
-  onInlineResolveCorrection: (id: string, approve: boolean) => void;
-  onInlineResolveAttendanceCorrection: (id: string, approve: boolean) => void;
-  onInlineResolveRoleRequest: (id: string, action: 'Approve' | 'Reject' | 'Send to Owner') => void;
+  onVerifyLink: (linkId: string, approve: boolean, reason?: string) => void;
+  onApplyAttendanceCorrection: (correctionId: string) => void;
+  onResolveRoleRequest: (reqId: string, decision: 'Approve' | 'Send to Owner' | 'Reject') => void;
+  onRemindTeacher: (classId: string) => void;
 }
 
-type InboxTaskType =
+type WidgetId =
+  | 'enrolment'
+  | 'registers'
+  | 'waiting'
+  | 'dataQuality'
+  | 'attendanceChart'
+  | 'calendar'
+  | 'officeInbox'
+  | 'notices'
+  | 'accounts';
+
+interface WidgetConfigMeta {
+  id: WidgetId;
+  label: string;
+  description: string;
+  group: 'KPI Overview' | 'Analytics & Schedule' | 'Operations';
+}
+
+const DASHBOARD_WIDGETS: WidgetConfigMeta[] = [
+  {
+    id: 'enrolment',
+    label: 'Active Enrolment',
+    description: 'Counts enrolled, suspended, and withdrawn students across active classes.',
+    group: 'KPI Overview',
+  },
+  {
+    id: 'registers',
+    label: 'Today’s Registers',
+    description: 'Tracks daily attendance completion and notifies class teachers.',
+    group: 'KPI Overview',
+  },
+  {
+    id: 'waiting',
+    label: 'Waiting for Me',
+    description: 'Shows pending verifications, role requests, and office queue items.',
+    group: 'KPI Overview',
+  },
+  {
+    id: 'dataQuality',
+    label: 'Data Quality',
+    description: 'Flags unassigned students, unverified guardians, and teacher gaps.',
+    group: 'KPI Overview',
+  },
+  {
+    id: 'attendanceChart',
+    label: 'Daily Attendance Analytics',
+    description: 'Plots daily class attendance percentages against the 95% target.',
+    group: 'Analytics & Schedule',
+  },
+  {
+    id: 'calendar',
+    label: 'School Calendar',
+    description: 'Displays upcoming holidays, exams, meetings, and term dates.',
+    group: 'Analytics & Schedule',
+  },
+  {
+    id: 'officeInbox',
+    label: 'Office Inbox',
+    description: 'Shows unread parent and staff inquiries waiting for an office reply.',
+    group: 'Operations',
+  },
+  {
+    id: 'notices',
+    label: 'Notices & Broadcasts',
+    description: 'Tracks draft, scheduled, and sent notices across parent and staff channels.',
+    group: 'Operations',
+  },
+  {
+    id: 'accounts',
+    label: 'Accounts & MFA',
+    description: 'Monitors pending staff invites, MFA enrollment gaps, and deactivated users.',
+    group: 'Operations',
+  },
+];
+
+const DEFAULT_VISIBLE_WIDGETS: Record<WidgetId, boolean> = {
+  enrolment: true,
+  registers: true,
+  waiting: true,
+  dataQuality: true,
+  attendanceChart: true,
+  calendar: true,
+  officeInbox: true,
+  notices: true,
+  accounts: true,
+};
+
+const STORAGE_KEY_PREFIX = 'edutrack:admin:dashboard-widgets:';
+
+type InboxTypeFilter =
   | 'All'
-  | 'Marks'
   | 'Links'
-  | 'Corrections'
-  | 'Attendance'
-  | 'Roles'
   | 'Imports'
-  | 'Fee Policy'
-  | 'Closing';
+  | 'Record Changes'
+  | 'Accounts'
+  | 'Roles'
+  | 'Attendance'
+  | 'Office Inbox'
+  | 'Documents';
 
-type InboxAgeFilter = 'All' | 'Today' | '< 24h' | '> 24h';
+type AgeFilter = 'All' | 'Today' | '< 24h' | '> 24h';
 
-interface InboxTaskRow {
+interface TaskInboxRow {
   id: string;
+  type: Exclude<InboxTypeFilter, 'All'>;
   title: string;
-  subtitle: string;
-  type: Exclude<InboxTaskType, 'All'>;
-  age: string;
-  ageBucket: Exclude<InboxAgeFilter, 'All'>;
-  statusText: string;
+  detail: string;
+  waitingAge: string;
+  ageBucket: Exclude<AgeFilter, 'All'>;
+  statusLabel: string;
   tone: string;
   primaryLabel?: string;
-  primaryAction?: () => void;
+  onPrimary?: () => void;
   secondaryLabel?: string;
-  secondaryAction?: () => void;
+  onSecondary?: () => void;
   onOpen: () => void;
 }
 
-const MODULE_TEXT_TONE: Record<string, string> = {
-  Marks: 'text-[#5B3DF5]',
-  Links: 'text-[#B45309]',
-  Corrections: 'text-[#0284C7]',
-  Attendance: 'text-[#DC2626]',
-  Roles: 'text-[#7E22CE]',
-  Imports: 'text-[#4338CA]',
-  'Fee Policy': 'text-[#059669]',
-  Closing: 'text-[#475569]',
-};
-
 export function DashboardView({
-  periodScope,
-  currentTermName,
+  initialSubTab,
   students,
   classes,
-  staff,
-  registers,
-  marksSubmissions,
+  guardians,
   linkQueue,
-  corrections,
+  registers,
   attendanceCorrections,
+  recordCorrections,
+  statusRequests,
   roleRequests,
-  feeRequests,
+  users,
   notices,
-  publishedClassesCount = 1,
-  currentUserName,
-  feesCollectedToday = 0,
+  inbox,
+  events,
   trendData,
+  schoolName,
+  currentTermName,
+  adminName = 'Administrator',
   onNavigate,
+  onVerifyLink,
+  onApplyAttendanceCorrection,
+  onResolveRoleRequest,
   onRemindTeacher,
-  onInlineApproveMarks,
-  onInlineReturnMarks,
-  onInlineVerifyLink,
-  onInlineResolveCorrection,
-  onInlineResolveAttendanceCorrection,
-  onInlineResolveRoleRequest,
 }: DashboardViewProps) {
-  const [hoveredClassRow, setHoveredClassRow] = useState<string | null>(null);
-  const [subjectChartMode, setSubjectChartMode] = useState<'scores' | 'completion'>('scores');
-  const [rightPanelTab, setRightPanelTab] = useState<'readiness' | 'subjects'>('readiness');
-  const [activeNoticeIdx, setActiveNoticeIdx] = useState(0);
-  const [tickerPaused, setTickerPaused] = useState(false);
-  const [tickerHovered, setTickerHovered] = useState(false);
-  const [tickerStyle, setTickerStyle] = useState<'marquee' | 'fade'>('marquee');
-  const [inboxTypeFilter, setInboxTypeFilter] = useState<InboxTaskType>('All');
-  const [inboxAgeFilter, setInboxAgeFilter] = useState<InboxAgeFilter>('All');
-
-  const safeNoticeIdx = notices.length > 0 ? activeNoticeIdx % notices.length : 0;
-  const activeNotice = notices[safeNoticeIdx];
+  const [subTab, setSubTab] = useState<'dashboard' | 'inbox'>(
+    initialSubTab === 'inbox' ? 'inbox' : 'dashboard',
+  );
+  const [typeFilter, setTypeFilter] = useState<InboxTypeFilter>('All');
+  const [ageFilter, setAgeFilter] = useState<AgeFilter>('All');
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [showGreeting, setShowGreeting] = useState(true);
+  const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    if (notices.length <= 1 || tickerPaused || tickerHovered) return;
-    const timer = window.setInterval(() => {
-      setActiveNoticeIdx((prev) => (prev + 1) % notices.length);
-    }, 4500);
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(timer);
-  }, [notices.length, tickerPaused, tickerHovered]);
+  }, []);
 
-  const NOTICE_STATUS_TEXT: Record<NoticeItem['status'], string> = {
-    Sent: 'text-[#059669]',
-    Scheduled: 'text-[#5B3DF5]',
-    Draft: 'text-[#B45309]',
-  };
-
-  const presentTotal = registers.reduce((acc, r) => acc + r.present, 0);
-  const lateTotal = registers.reduce((acc, r) => acc + r.late, 0);
-  const absentTotal = registers.reduce((acc, r) => acc + r.absent, 0);
-  const totalMarked = Math.max(1, presentTotal + lateTotal + absentTotal);
-
-  const baseAttendance = ((presentTotal + lateTotal) / totalMarked) * 100;
-  const avgTrend = (pts: { attendancePct: number }[]) =>
-    pts.length ? pts.reduce((a, p) => a + p.attendancePct, 0) / pts.length : null;
-  const displayAttendance =
-    periodScope === 'Today'
-      ? baseAttendance.toFixed(1)
-      : periodScope === 'This Week'
-      ? (avgTrend(trendData['1W']) ?? baseAttendance).toFixed(1)
-      : (avgTrend(trendData.Term) ?? baseAttendance).toFixed(1);
-
-  const missingRegisters = registers.filter((r) => r.status === 'Pending');
-  const markedRegistersCount = registers.filter((r) => r.status === 'Marked').length;
-  const absentStaffCount = staff.filter((s) => s.status === 'Absent Today').length;
-
-  const pendingMarksList = marksSubmissions.filter(
-    (m) => m.status === 'Submitted' || m.status === 'Reviewed'
-  );
-  const pendingMarksApproval = pendingMarksList.length;
-  const lateSubmission = marksSubmissions.find((m) => m.status === 'Late');
-  const pendingLinksList = linkQueue.filter((l) => l.status === 'Pending');
-  const pendingLinks = pendingLinksList.length;
-  const pendingCorrectionsList = corrections.filter((c) => c.status === 'Pending');
-  const pendingAttCorrList = attendanceCorrections.filter((c) => c.status === 'Pending');
-  const pendingRolesList = roleRequests.filter((r) => r.status === 'Pending');
-  const pendingFeeList = feeRequests.filter((f) => f.status !== 'Implemented');
-
-  const totalPendingTasks =
-    pendingMarksApproval +
-    pendingLinks +
-    pendingCorrectionsList.length +
-    pendingAttCorrList.length +
-    pendingRolesList.length +
-    missingRegisters.length;
-
-  const totalScoredStudents = marksSubmissions.reduce((acc, m) => acc + m.studentsScored, 0);
-  const totalExpectedStudents = marksSubmissions.reduce((acc, m) => acc + m.totalStudents, 0);
-  const marksPct = Math.round((totalScoredStudents / Math.max(1, totalExpectedStudents)) * 100);
-  const regPct = Math.round((markedRegistersCount / Math.max(1, registers.length)) * 100);
-
-  const totalBilled = students.reduce((sum, s) => sum + s.feeBilled, 0);
-  const totalPaid = students.reduce((sum, s) => sum + s.feePaid, 0);
-  const totalOutstanding = Math.max(0, totalBilled - totalPaid);
-
-  const missingClassCount = students.filter((s) => !s.classId).length;
-
-  const subjectAnalytics = marksSubmissions.map((sub) => {
-    const completionPct = Math.round((sub.studentsScored / Math.max(1, sub.totalStudents)) * 100);
-    const delta = Number((sub.averageScore - sub.lastTermAvg).toFixed(1));
-    return {
-      id: sub.id,
-      label: `${sub.className} · ${sub.subject}`,
-      teacher: sub.teacher,
-      status: sub.status,
-      completionPct,
-      averageScore: sub.averageScore,
-      lastTermAvg: sub.lastTermAvg,
-      delta,
-      submission: sub,
-    };
+  const storageKey = `${STORAGE_KEY_PREFIX}${schoolName || 'default'}`;
+  const [visibleWidgets, setVisibleWidgets] = useState<Record<WidgetId, boolean>>(() => {
+    if (typeof window === 'undefined') return DEFAULT_VISIBLE_WIDGETS;
+    try {
+      const saved = window.localStorage.getItem(storageKey);
+      if (!saved) return DEFAULT_VISIBLE_WIDGETS;
+      const parsed = JSON.parse(saved) as Partial<Record<WidgetId, boolean>>;
+      return { ...DEFAULT_VISIBLE_WIDGETS, ...parsed };
+    } catch {
+      return DEFAULT_VISIBLE_WIDGETS;
+    }
   });
 
-  const allInboxRows: InboxTaskRow[] = useMemo(() => {
-    const rows: InboxTaskRow[] = [];
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(visibleWidgets));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [storageKey, visibleWidgets]);
 
-    pendingMarksList.forEach((m) => {
-      const selfEntered = m.enteredBy === (currentUserName ?? '');
-      rows.push({
-        id: `task-mark-${m.id}`,
-        title: `${m.className} · ${m.subject} Marks`,
-        subtitle: `Entered by ${m.enteredBy} (${m.studentsScored}/${m.totalStudents})`,
-        type: 'Marks',
-        age: m.submittedAge,
-        ageBucket: m.submittedAge.includes('1d') || m.submittedAge.includes('d') ? '> 24h' : '< 24h',
-        statusText: selfEntered ? 'Self-entered' : m.status,
-        tone: selfEntered ? 'text-[#B45309]' : 'text-[#5B3DF5]',
-        primaryLabel: selfEntered ? undefined : 'Approve',
-        primaryAction: selfEntered ? undefined : () => onInlineApproveMarks(m.id),
-        secondaryLabel: 'Return',
-        secondaryAction: () => onInlineReturnMarks(m.id),
-        onOpen: () => onNavigate('Academics', 'marks-approval'),
-      });
-    });
+  const toggleWidget = (id: WidgetId) => {
+    setVisibleWidgets((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
-    pendingLinksList.forEach((l) => {
+  const resetWidgets = () => {
+    setVisibleWidgets(DEFAULT_VISIBLE_WIDGETS);
+  };
+
+  // Enrolment counts
+  const activeStudents = students.filter((s) => s.status === 'Active');
+  const withdrawnCount = students.filter((s) => s.status === 'Withdrawn').length;
+  const suspendedCount = students.filter((s) => s.status === 'Suspended').length;
+  const studentsWithoutClass = students.filter((s) => !s.classId);
+  const studentsWithoutGuardian = students.filter((s) => s.guardians.every((g) => !g.verified));
+  const missingOrExpiredDocs = students.filter(
+    (s) =>
+      s.documents.length === 0 ||
+      s.documents.some((d) => d.expiryDate && new Date(d.expiryDate).getTime() <= Date.now()),
+  );
+
+  // Registers today
+  const markedRegisters = registers.filter((r) => r.status === 'Marked');
+  const missingRegisters = registers.filter((r) => r.status === 'Pending');
+
+  // Inbox, Notices & Delivery
+  const pendingLinks = linkQueue.filter((l) => l.status === 'Pending');
+  const pendingAttCorr = attendanceCorrections.filter((c) => c.status === 'Pending');
+  const pendingRoleReqs = roleRequests.filter((r) => r.status === 'Pending');
+  const unreadMessages = [...inbox]
+    .filter((m) => m.status === 'Open')
+    .sort((a, b) => a.time.localeCompare(b.time));
+  const draftNotices = notices.filter((n) => n.status === 'Draft');
+  const scheduledNotices = notices.filter((n) => n.status === 'Scheduled');
+  const sentNotices = notices.filter((n) => n.status === 'Sent');
+  const unreachableNumbersCount = guardians.filter(
+    (g) => Boolean(g.contactIssue) || !isValidGhanaPhone(g.phone),
+  ).length;
+
+  // Accounts health
+  const invitedUsers = users.filter((u) => u.status === 'Invited');
+  const deactivatedUsers = users.filter((u) => u.status === 'Deactivated');
+  const usersWithoutMfa = users.filter((u) => u.status === 'Active' && !u.mfaEnabled);
+
+  // Class teacher gaps
+  const classesWithoutTeacher = classes.filter(
+    (c) => !c.archived && (!c.classTeacher || c.classTeacher === 'Unassigned'),
+  );
+  const dataQualityTotal =
+    studentsWithoutClass.length +
+    studentsWithoutGuardian.length +
+    unreachableNumbersCount +
+    missingOrExpiredDocs.length +
+    classesWithoutTeacher.length;
+
+  const taskRows = useMemo<TaskInboxRow[]>(() => {
+    const rows: TaskInboxRow[] = [];
+
+    pendingLinks.forEach((l) => {
       rows.push({
-        id: `task-link-${l.id}`,
-        title: `Link: ${l.guardianName} → ${l.requestedStudent}`,
-        subtitle: `${l.relationship} · Supplied DOB ${l.suppliedDob}`,
+        id: `link-${l.id}`,
         type: 'Links',
-        age: '2h ago',
+        title: `Guardian link to verify: ${l.guardianName} → ${l.requestedStudent}`,
+        detail: `${l.relationship} · Supplied DOB ${l.suppliedDob} · Record DOB ${l.actualDob} · Submitted ${l.submittedDate}`,
+        waitingAge: 'Pending',
         ageBucket: '< 24h',
-        statusText: 'Pending',
-        tone: 'text-[#B45309]',
-        primaryLabel: 'Verify',
-        primaryAction: () => onInlineVerifyLink(l.id, true),
+        statusLabel: 'Verify',
+        tone: 'text-[#B45309] bg-[#FEF3C7]',
+        primaryLabel: 'Approve (MFA)',
+        onPrimary: () => onVerifyLink(l.id, true),
         secondaryLabel: 'Reject',
-        secondaryAction: () => onInlineVerifyLink(l.id, false),
-        onOpen: () => onNavigate('Students', 'guardians'),
+        onSecondary: () => onVerifyLink(l.id, false, 'Details require verification'),
+        onOpen: () => onNavigate('Guardians', 'verification'),
       });
     });
 
-    pendingCorrectionsList.forEach((c) => {
+    if (studentsWithoutClass.length > 0) {
       rows.push({
-        id: `task-corr-${c.id}`,
-        title: `Mark Correction: ${c.studentName}`,
-        subtitle: `${c.className} ${c.subject} (${c.beforeScore} → ${c.afterScore})`,
-        type: 'Corrections',
-        age: 'Today',
-        ageBucket: 'Today',
-        statusText: 'Pending',
-        tone: 'text-[#0284C7]',
-        primaryLabel: 'Approve',
-        primaryAction: () => onInlineResolveCorrection(c.id, true),
-        secondaryLabel: 'Reject',
-        secondaryAction: () => onInlineResolveCorrection(c.id, false),
-        onOpen: () => onNavigate('Academics', 'corrections'),
-      });
-    });
-
-    pendingAttCorrList.forEach((ac) => {
-      rows.push({
-        id: `task-attcorr-${ac.id}`,
-        title: `Attendance Edit: ${ac.studentName}`,
-        subtitle: `${ac.className} · ${ac.date} (${ac.fromState} → ${ac.toState})`,
-        type: 'Attendance',
-        age: 'Today',
-        ageBucket: 'Today',
-        statusText: 'Post-window',
-        tone: 'text-[#DC2626]',
-        primaryLabel: 'Approve',
-        primaryAction: () => onInlineResolveAttendanceCorrection(ac.id, true),
-        secondaryLabel: 'Reject',
-        secondaryAction: () => onInlineResolveAttendanceCorrection(ac.id, false),
-        onOpen: () => onNavigate('Academics', 'attendance'),
-      });
-    });
-
-    if (missingRegisters.length > 0) {
-      rows.push({
-        id: 'task-reg-missing',
-        title: `Daily Registers Missing (${missingRegisters.length})`,
-        subtitle: missingRegisters.map((r) => r.className).join(', '),
-        type: 'Attendance',
-        age: 'Today',
-        ageBucket: 'Today',
-        statusText: 'Overdue',
-        tone: 'text-[#DC2626]',
-        onOpen: () => onNavigate('Academics', 'attendance'),
-      });
-    }
-
-    pendingRolesList.forEach((rr) => {
-      rows.push({
-        id: `task-role-${rr.id}`,
-        title: `Role Request: ${rr.userName}`,
-        subtitle: `Requested: ${rr.requestedRole} — ${rr.reason}`,
-        type: 'Roles',
-        age: rr.age,
-        ageBucket: rr.age.includes('d') ? '> 24h' : '< 24h',
-        statusText: rr.sensitive ? 'Sensitive' : 'Standard',
-        tone: rr.sensitive ? 'text-[#B45309]' : 'text-[#7E22CE]',
-        primaryLabel: rr.sensitive ? 'Send to Owner' : 'Approve',
-        primaryAction: () =>
-          onInlineResolveRoleRequest(rr.id, rr.sensitive ? 'Send to Owner' : 'Approve'),
-        secondaryLabel: 'Reject',
-        secondaryAction: () => onInlineResolveRoleRequest(rr.id, 'Reject'),
-        onOpen: () => onNavigate('People', 'roles'),
-      });
-    });
-
-    if (missingClassCount > 0) {
-      rows.push({
-        id: 'task-import-unassigned',
-        title: 'Import Batch Warnings & Unassigned Students',
-        subtitle: `${missingClassCount} student without class · Review data quality`,
+        id: 'imports-unassigned',
         type: 'Imports',
-        age: '1d ago',
-        ageBucket: '> 24h',
-        statusText: 'Needs fix',
-        tone: 'text-[#4338CA]',
-        onOpen: () => onNavigate('Students', 'data-quality'),
+        title: `Students without class (${studentsWithoutClass.length})`,
+        detail: 'Unassigned students from intake or Excel import need class placement.',
+        waitingAge: 'Open',
+        ageBucket: '< 24h',
+        statusLabel: 'Open Import / Data Quality',
+        tone: 'text-[#E11D48] bg-[#FFF1F2]',
+        primaryLabel: 'Open Quality List',
+        onPrimary: () => onNavigate('Oversight', 'data-quality'),
+        onOpen: () => onNavigate('Oversight', 'data-quality'),
       });
     }
 
-    pendingFeeList.forEach((f) => {
+    statusRequests
+      .filter((r) => r.status === 'approved')
+      .forEach((sr) => {
+        rows.push({
+          id: `status-approved-${sr.id}`,
+          type: 'Record Changes',
+          title: `Approved status decision ready to apply: ${sr.studentName}`,
+          detail: `Headteacher approved ${sr.requestedStatus} (Effective ${sr.effectiveDate})`,
+          waitingAge: 'Ready',
+          ageBucket: 'Today',
+          statusLabel: 'Ready to Apply',
+          tone: 'text-[#059669] bg-[#ECFDF5]',
+          primaryLabel: 'Open Status Queue',
+          onPrimary: () => onNavigate('Students', 'status'),
+          onOpen: () => onNavigate('Students', 'status'),
+        });
+      });
+
+    recordCorrections
+      .filter((rc) => rc.status === 'pending')
+      .forEach((rc) => {
+        rows.push({
+          id: `reccorr-${rc.id}`,
+          type: 'Record Changes',
+          title: `Record correction request: ${rc.studentName}`,
+          detail: `${rc.fieldName}: ${rc.oldValue ?? '—'} → ${rc.newValue} (${rc.reason})`,
+          waitingAge: 'Pending',
+          ageBucket: '< 24h',
+          statusLabel: 'Review Document',
+          tone: 'text-[#0284C7] bg-[#E0F2FE]',
+          primaryLabel: 'Open Corrections',
+          onPrimary: () => onNavigate('Students', 'corrections'),
+          onOpen: () => onNavigate('Students', 'corrections'),
+        });
+      });
+
+    invitedUsers.forEach((u) => {
       rows.push({
-        id: `task-fee-${f.id}`,
-        title: `Fee Policy Request: ${f.title}`,
-        subtitle: f.note,
-        type: 'Fee Policy',
-        age: '1d ago',
-        ageBucket: '> 24h',
-        statusText: f.status,
-        tone: 'text-[#059669]',
-        onOpen: () => onNavigate('Comms', 'fee-policy'),
+        id: `acc-invite-${u.id}`,
+        type: 'Accounts',
+        title: `Pending invitation: ${u.name}`,
+        detail: `${u.email} · ${u.role} · MFA enrollment awaited on first sign-in`,
+        waitingAge: 'Invited',
+        ageBucket: '< 24h',
+        statusLabel: 'Account Invite',
+        tone: 'text-[#5B3DF5] bg-[#EEF2FF]',
+        primaryLabel: 'Manage Accounts',
+        onPrimary: () => onNavigate('Users', 'users'),
+        onOpen: () => onNavigate('Users', 'users'),
       });
     });
 
-    rows.push({
-      id: 'task-closing-gate',
-      title: `${currentTermName ?? 'Current Term'} Closing Verification Checklist`,
-      subtitle: `${pendingMarksApproval} marks & ${missingRegisters.length} registers blocking lock`,
-      type: 'Closing',
-      age: 'Today',
-      ageBucket: 'Today',
-      statusText: 'In review',
-      tone: 'text-[#475569]',
-      onOpen: () => onNavigate('Academics', 'term-closing'),
+    usersWithoutMfa.forEach((u) => {
+      rows.push({
+        id: `acc-mfa-${u.id}`,
+        type: 'Accounts',
+        title: `MFA not enrolled: ${u.name}`,
+        detail: `${u.role} · ${u.email}`,
+        waitingAge: 'Open',
+        ageBucket: '> 24h',
+        statusLabel: 'MFA Pending',
+        tone: 'text-[#B45309] bg-[#FEF3C7]',
+        primaryLabel: 'Account Help',
+        onPrimary: () => onNavigate('Users', 'users'),
+        onOpen: () => onNavigate('Users', 'users'),
+      });
     });
+
+    pendingRoleReqs.forEach((rr) => {
+      rows.push({
+        id: `role-${rr.id}`,
+        type: 'Roles',
+        title: `Role request: ${rr.userName} → ${rr.requestedRole}`,
+        detail: rr.reason,
+        waitingAge: rr.age,
+        ageBucket: rr.age.includes('d') ? '> 24h' : '< 24h',
+        statusLabel: rr.sensitive ? 'Owner Approval Required' : 'Standard',
+        tone: rr.sensitive ? 'text-[#B45309] bg-[#FEF3C7]' : 'text-[#5B3DF5] bg-[#EEF2FF]',
+        primaryLabel: rr.sensitive ? 'Pass to Owner' : 'Approve',
+        onPrimary: () => onResolveRoleRequest(rr.id, rr.sensitive ? 'Send to Owner' : 'Approve'),
+        secondaryLabel: 'Reject',
+        onSecondary: () => onResolveRoleRequest(rr.id, 'Reject'),
+        onOpen: () => onNavigate('Users', 'roles'),
+      });
+    });
+
+    pendingAttCorr.forEach((ac) => {
+      rows.push({
+        id: `att-${ac.id}`,
+        type: 'Attendance',
+        title: `Attendance correction prepare: ${ac.studentName} (${ac.className})`,
+        detail: `${ac.date}: ${ac.fromState} → ${ac.toState} · ${ac.reason}`,
+        waitingAge: 'Today',
+        ageBucket: 'Today',
+        statusLabel: 'Check Window',
+        tone: 'text-[#0284C7] bg-[#E0F2FE]',
+        primaryLabel: 'Check / Forward',
+        onPrimary: () => onApplyAttendanceCorrection(ac.id),
+        onOpen: () => onNavigate('Attendance', 'corrections'),
+      });
+    });
+
+    unreadMessages.forEach((msg) => {
+      rows.push({
+        id: `msg-${msg.id}`,
+        type: 'Office Inbox',
+        title: `Office message (${msg.senderRole}): ${msg.subject}`,
+        detail: `From ${msg.sender} — ${msg.preview}`,
+        waitingAge: msg.time,
+        ageBucket: msg.time.includes('d') ? '> 24h' : 'Today',
+        statusLabel: 'Open',
+        tone: 'text-[#0F172A] bg-[#F1F5F9]',
+        primaryLabel: 'Reply / Assign',
+        onPrimary: () => onNavigate('Comms', 'inbox'),
+        onOpen: () => onNavigate('Comms', 'inbox'),
+      });
+    });
+
+    if (missingOrExpiredDocs.length > 0) {
+      rows.push({
+        id: 'docs-missing',
+        type: 'Documents',
+        title: `${missingOrExpiredDocs.length} student(s) with missing or expired documents`,
+        detail: 'Birth records, medical forms or transfer letters require upload/renewal.',
+        waitingAge: 'Ongoing',
+        ageBucket: '> 24h',
+        statusLabel: 'Missing / Expired',
+        tone: 'text-[#E11D48] bg-[#FFF1F2]',
+        primaryLabel: 'Open Filtered Students',
+        onPrimary: () => onNavigate('Students', 'list'),
+        onOpen: () => onNavigate('Students', 'list'),
+      });
+    }
 
     return rows;
   }, [
-    pendingMarksList,
-    pendingLinksList,
-    pendingCorrectionsList,
-    pendingAttCorrList,
-    missingRegisters,
-    pendingRolesList,
-    missingClassCount,
-    pendingFeeList,
-    pendingMarksApproval,
-    onInlineApproveMarks,
-    onInlineReturnMarks,
-    onInlineVerifyLink,
-    onInlineResolveCorrection,
-    onInlineResolveAttendanceCorrection,
-    onInlineResolveRoleRequest,
+    pendingLinks,
+    studentsWithoutClass.length,
+    statusRequests,
+    recordCorrections,
+    invitedUsers,
+    usersWithoutMfa,
+    pendingRoleReqs,
+    pendingAttCorr,
+    unreadMessages,
+    missingOrExpiredDocs.length,
+    onVerifyLink,
     onNavigate,
+    onResolveRoleRequest,
+    onApplyAttendanceCorrection,
   ]);
 
-  const filteredInboxRows = useMemo(
+  const filteredTasks = useMemo(
     () =>
-      allInboxRows.filter((r) => {
-        const matchType = inboxTypeFilter === 'All' || r.type === inboxTypeFilter;
-        const matchAge = inboxAgeFilter === 'All' || r.ageBucket === inboxAgeFilter;
-        return matchType && matchAge;
-      }),
-    [allInboxRows, inboxTypeFilter, inboxAgeFilter]
+      taskRows.filter(
+        (t) =>
+          (typeFilter === 'All' || t.type === typeFilter) &&
+          (ageFilter === 'All' || t.ageBucket === ageFilter),
+      ),
+    [taskRows, typeFilter, ageFilter],
   );
 
-  const levelEnrolment = useMemo(() => {
-    const map = new Map<string, { level: string; enrolled: number; capacity: number }>();
-    classes.forEach((c) => {
-      const existing = map.get(c.level) ?? { level: c.level, enrolled: 0, capacity: 0 };
-      existing.enrolled += c.enrolled;
-      existing.capacity += c.capacity;
-      map.set(c.level, existing);
-    });
-    return Array.from(map.values());
-  }, [classes]);
+  const upcomingEvents = events.slice(0, 5);
 
-  const newIntakesCount = students.filter((s) => s.newIntake).length;
-  const withdrawnCount = students.filter((s) => s.status === 'Withdrawn').length;
-  const approvedSubjectsCount = marksSubmissions.filter((m) => m.status === 'Approved').length;
+  const visibleKpis = (['enrolment', 'registers', 'waiting', 'dataQuality'] as WidgetId[]).filter(
+    (id) => visibleWidgets[id],
+  );
+  const showMiddleRow = visibleWidgets.attendanceChart || visibleWidgets.calendar;
+  const visibleOps = (['officeInbox', 'notices', 'accounts'] as WidgetId[]).filter(
+    (id) => visibleWidgets[id],
+  );
+  const hiddenCount = Object.values(visibleWidgets).filter((v) => !v).length;
+  const allHidden = visibleKpis.length === 0 && !showMiddleRow && visibleOps.length === 0;
 
-  const ringRadius = 21;
-  const ringCircumference = 2 * Math.PI * ringRadius;
+  const hour = now.getHours();
+  const greetingMeta =
+    hour < 12
+      ? {
+          salutation: 'Good morning',
+          subtitle:
+            'Ready to oversee today’s registers, student admissions, and parent verifications.',
+          Icon: Sunrise,
+          iconTone: 'bg-amber-50 text-amber-600 border-amber-200/60',
+        }
+      : hour < 17
+        ? {
+            salutation: 'Good afternoon',
+            subtitle:
+              'Keep student records, attendance corrections, and office communications on track.',
+            Icon: Sun,
+            iconTone: 'bg-orange-50 text-orange-600 border-orange-200/60',
+          }
+        : {
+            salutation: 'Good evening',
+            subtitle:
+              'Wrapping up daily office queues and reviewing pending approvals before close.',
+            Icon: Moon,
+            iconTone: 'bg-indigo-50 text-indigo-600 border-indigo-200/60',
+          };
+  const GreetingIcon = greetingMeta.Icon;
+  const formattedTime = now.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  const formattedDate = now.toLocaleDateString('en-US', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
 
   return (
     <div className="space-y-5">
-      {/* 1. Quiet Live Announcements Strip */}
-      <section
-        aria-label="School Announcements Ticker"
-        onMouseEnter={() => setTickerHovered(true)}
-        onMouseLeave={() => setTickerHovered(false)}
-        className="bg-white rounded-xl px-4 py-2.5 border border-[#E4E7EC] flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3"
-      >
-        <div className="flex items-center justify-between sm:justify-start gap-2 shrink-0">
-          <div className="inline-flex items-center gap-2">
-            <Megaphone className="w-4 h-4 text-[#5B3DF5]" strokeWidth={2} />
-            <span className="text-[12.5px] font-semibold text-[#0F172A] whitespace-nowrap">
-              Notices
-            </span>
+      {showGreeting && (
+        <section
+          aria-label="Administrator greeting, time and date"
+          className="bg-white rounded-[20px] px-4 sm:px-5 py-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] border border-neutral-200/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+        >
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <div
+              className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${greetingMeta.iconTone}`}
+            >
+              <GreetingIcon className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-[15px] font-semibold text-neutral-950 truncate">
+                  {greetingMeta.salutation}, {adminName}
+                </p>
+                <span className="px-2 py-0.5 rounded-full bg-[#EEF2FF] text-[#5B3DF5] text-[11px] font-semibold">
+                  {currentTermName}
+                </span>
+              </div>
+              <p className="text-xs text-neutral-500 mt-0.5 truncate">
+                {greetingMeta.subtitle} · {taskRows.length} item{taskRows.length === 1 ? '' : 's'}{' '}
+                in office queue
+              </p>
+            </div>
           </div>
-          <span className="sm:hidden text-[11px] font-medium text-[#64748B] tabular-nums">
-            {notices.length} active
-          </span>
+
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#f5f6f7] border border-neutral-200/70 text-xs font-medium text-neutral-800">
+              <Calendar className="w-3.5 h-3.5 text-[#5B3DF5] shrink-0" />
+              <span>{formattedDate}</span>
+            </div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f7] border border-neutral-200/70 text-xs font-semibold text-neutral-900 tabular-nums">
+              <Clock className="w-3.5 h-3.5 text-[#059669] shrink-0" />
+              <span>{formattedTime}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSubTab('inbox')}
+              className="px-3.5 py-1.5 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Open Task Queue
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowGreeting(false)}
+              aria-label="Dismiss welcome greeting"
+              className="p-1.5 rounded-full text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Page Title & Actions */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-[26px] sm:text-[30px] font-semibold text-neutral-950 tracking-[-0.025em] leading-tight">
+            {subTab === 'inbox' ? 'Task Inbox' : 'Dashboard'}
+          </h1>
+          <p className="text-sm text-neutral-500 mt-0.5">
+            {schoolName} · {currentTermName} · Office &amp; Student Records Operations
+          </p>
         </div>
 
-        <div className="h-4 w-px bg-[#E4E7EC] hidden sm:block shrink-0" aria-hidden="true" />
-
-        {notices.length === 0 ? (
+        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
           <button
             type="button"
-            onClick={() => onNavigate('Comms', 'compose')}
-            className="flex-1 text-left text-[12.5px] text-[#64748B] hover:text-[#0F172A] transition-colors cursor-pointer"
+            onClick={() => setSubTab('dashboard')}
+            className={`px-4 py-2 rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              subTab === 'dashboard'
+                ? 'bg-black text-white font-semibold'
+                : 'bg-white text-neutral-700 hover:text-black shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
+            }`}
           >
-            No school announcements yet — click to compose a notice.
+            Overview Widgets
           </button>
-        ) : tickerStyle === 'marquee' ? (
-          <div className="notice-marquee-container flex-1 min-w-0 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_20px,black_calc(100%-20px),transparent)]">
-            <div
-              className="notice-marquee-track items-center gap-8"
-              data-paused={tickerPaused ? 'true' : 'false'}
+          <button
+            type="button"
+            onClick={() => setSubTab('inbox')}
+            className={`px-4 py-2 rounded-full text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+              subTab === 'inbox'
+                ? 'bg-black text-white font-semibold'
+                : 'bg-white text-neutral-700 hover:text-black shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
+            }`}
+          >
+            <Inbox className="w-4 h-4" />
+            Task Inbox ({taskRows.length})
+          </button>
+
+          {subTab === 'dashboard' && (
+            <button
+              type="button"
+              onClick={() => setCustomizeOpen(true)}
+              className="px-4 py-2 rounded-full bg-white hover:bg-neutral-50 text-neutral-800 shadow-[0_1px_2px_rgba(0,0,0,0.03)] border border-neutral-200/70 text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
-              {[0, 1].map((dupIndex) => (
-                <div
-                  key={dupIndex}
-                  aria-hidden={dupIndex === 1}
-                  className="flex items-center gap-8 shrink-0 pr-8"
+              <SlidersHorizontal className="w-4 h-4 text-[#5B3DF5]" />
+              Customize Dashboard
+              {hiddenCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#EEF2FF] text-[#5B3DF5] text-xs font-semibold tabular-nums">
+                  {hiddenCount} hidden
+                </span>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {subTab === 'dashboard' && (
+        <div className="space-y-5">
+          {allHidden ? (
+            <section className="bg-white rounded-[22px] p-10 text-center border border-neutral-200/60 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-3">
+              <SlidersHorizontal className="w-9 h-9 text-[#5B3DF5] mx-auto" />
+              <h2 className="text-lg font-semibold text-neutral-950">
+                All dashboard widgets are hidden
+              </h2>
+              <p className="text-sm text-neutral-500 max-w-md mx-auto">
+                Restore individual operational widgets or reset to the default layout using
+                Customize Dashboard.
+              </p>
+              <div className="flex items-center justify-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={resetWidgets}
+                  className="px-4 py-2 rounded-full bg-black text-white text-sm font-medium cursor-pointer"
                 >
-                  {notices.map((notice) => (
-                    <button
-                      key={`${dupIndex}-${notice.id}`}
-                      type="button"
-                      tabIndex={dupIndex === 1 ? -1 : 0}
-                      onClick={() =>
-                        onNavigate('Comms', notice.status === 'Draft' ? 'compose' : 'delivery')
-                      }
-                      className="inline-flex items-center gap-2 text-left group cursor-pointer whitespace-nowrap"
+                  Restore Default Widgets
+                </button>
+              </div>
+            </section>
+          ) : (
+            <>
+              {/* Row 1: Customizable KPI Row */}
+              {visibleKpis.length > 0 && (
+                <div
+                  className={`grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch ${
+                    visibleKpis.length >= 4
+                      ? 'xl:grid-cols-4'
+                      : visibleKpis.length === 3
+                        ? 'xl:grid-cols-3'
+                        : visibleKpis.length === 2
+                          ? 'xl:grid-cols-2'
+                          : 'xl:grid-cols-1'
+                  }`}
+                >
+                  {visibleWidgets.enrolment && (
+                    <section
+                      onClick={() => onNavigate('Students', 'list')}
+                      className="bg-white hover:bg-neutral-50/70 rounded-[22px] p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] border border-neutral-200/60 cursor-pointer transition-colors flex flex-col justify-between gap-4"
                     >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-[15px] font-semibold text-neutral-950">
+                            Active Enrolment
+                          </p>
+                          <p className="text-xs text-neutral-500 mt-0.5">
+                            Current students across active classes and status lists.
+                          </p>
+                        </div>
+                        <span className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                          <Users className="w-4.5 h-4.5" />
+                        </span>
+                      </div>
+                      <div>
+                        <p className="text-3xl font-bold text-neutral-950 tabular-nums">
+                          {activeStudents.length}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 mt-2 pt-3 border-t border-neutral-100">
+                          <span>
+                            Classes:{' '}
+                            <strong className="text-neutral-900">
+                              {classes.filter((c) => !c.archived).length}
+                            </strong>
+                          </span>
+                          <span>·</span>
+                          <span>
+                            Suspended: <strong className="text-amber-700">{suspendedCount}</strong>
+                          </span>
+                          <span>·</span>
+                          <span>
+                            Withdrawn: <strong className="text-rose-600">{withdrawnCount}</strong>
+                          </span>
+                        </div>
+                      </div>
+                    </section>
+                  )}
+
+                  {visibleWidgets.registers && (
+                    <section className="bg-white rounded-[22px] p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] border border-neutral-200/60 flex flex-col justify-between gap-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-[15px] font-semibold text-neutral-950">
+                            Today’s Registers
+                          </p>
+                          <p className="text-xs text-neutral-500 mt-0.5">
+                            Tracks daily register completion and sends teacher reminders.
+                          </p>
+                        </div>
+                        <span className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                          <ClipboardCheck className="w-4.5 h-4.5" />
+                        </span>
+                      </div>
+                      <div>
+                        <p className="text-3xl font-bold text-neutral-950 tabular-nums">
+                          {markedRegisters.length}
+                          <span className="text-lg font-medium text-neutral-400">
+                            /{registers.length}
+                          </span>
+                        </p>
+                        <div className="flex items-center justify-between gap-2 text-xs font-medium mt-2 pt-3 border-t border-neutral-100">
+                          {missingRegisters[0] ? (
+                            <button
+                              type="button"
+                              onClick={() => onRemindTeacher(missingRegisters[0]!.id)}
+                              className="text-amber-700 hover:underline cursor-pointer truncate"
+                            >
+                              Remind {missingRegisters[0].className} teacher
+                            </button>
+                          ) : (
+                            <span className="text-emerald-700">
+                              {registers.length === 0
+                                ? 'Add classes to track registers'
+                                : 'All registers submitted'}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('Attendance', 'overview')}
+                            className="text-indigo-600 font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                          >
+                            Open <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </section>
+                  )}
+
+                  {visibleWidgets.waiting && (
+                    <section
+                      onClick={() => setSubTab('inbox')}
+                      className="bg-white hover:bg-neutral-50/70 rounded-[22px] p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] border border-neutral-200/60 cursor-pointer transition-colors flex flex-col justify-between gap-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-[15px] font-semibold text-neutral-950">
+                            Waiting for Me
+                          </p>
+                          <p className="text-xs text-neutral-500 mt-0.5">
+                            Pending verifications, role requests, attendance edits &amp; office
+                            tasks.
+                          </p>
+                        </div>
+                        <span className="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center shrink-0">
+                          <Inbox className="w-4.5 h-4.5" />
+                        </span>
+                      </div>
+                      <div>
+                        <p className="text-3xl font-bold text-indigo-600 tabular-nums">
+                          {taskRows.length}
+                        </p>
+                        <div className="flex flex-wrap gap-2 text-xs text-neutral-500 mt-2 pt-3 border-t border-neutral-100">
+                          <span>
+                            Links:{' '}
+                            <strong className="text-neutral-900">{pendingLinks.length}</strong>
+                          </span>
+                          <span>·</span>
+                          <span>
+                            Roles:{' '}
+                            <strong className="text-neutral-900">{pendingRoleReqs.length}</strong>
+                          </span>
+                          <span>·</span>
+                          <span>
+                            Att:{' '}
+                            <strong className="text-neutral-900">{pendingAttCorr.length}</strong>
+                          </span>
+                        </div>
+                      </div>
+                    </section>
+                  )}
+
+                  {visibleWidgets.dataQuality && (
+                    <section
+                      onClick={() => onNavigate('Oversight', 'data-quality')}
+                      className="bg-white hover:bg-neutral-50/70 rounded-[22px] p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] border border-neutral-200/60 cursor-pointer transition-colors flex flex-col justify-between gap-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-[15px] font-semibold text-neutral-950">Data Quality</p>
+                          <p className="text-xs text-neutral-500 mt-0.5">
+                            Flags unassigned students, unverified guardians &amp; teacher gaps.
+                          </p>
+                        </div>
+                        <span className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                          <AlertTriangle className="w-4.5 h-4.5" />
+                        </span>
+                      </div>
+                      <div>
+                        <p className="text-3xl font-bold text-neutral-950 tabular-nums">
+                          {dataQualityTotal}
+                        </p>
+                        <p className="text-xs text-neutral-500 mt-2 pt-3 border-t border-neutral-100 truncate">
+                          {studentsWithoutClass.length} no class · {studentsWithoutGuardian.length}{' '}
+                          unverified · {classesWithoutTeacher.length} teacher gaps
+                        </p>
+                      </div>
+                    </section>
+                  )}
+                </div>
+              )}
+
+              {/* Row 2: Customizable Analytics & Calendar */}
+              {showMiddleRow && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                  {visibleWidgets.attendanceChart && (
+                    <div className={visibleWidgets.calendar ? 'lg:col-span-8' : 'lg:col-span-12'}>
+                      <AttendanceChart data={trendData} />
+                    </div>
+                  )}
+
+                  {visibleWidgets.calendar && (
+                    <section
+                      onClick={() => onNavigate('Structure', 'calendar')}
+                      className={`${
+                        visibleWidgets.attendanceChart ? 'lg:col-span-4' : 'lg:col-span-12'
+                      } bg-white hover:bg-neutral-50/70 rounded-[22px] p-5 sm:p-6 shadow-[0_1px_2px_rgba(0,0,0,0.03)] border border-neutral-200/60 cursor-pointer transition-colors flex flex-col justify-between`}
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-2 pb-4 border-b border-neutral-100">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                                <Calendar className="w-4 h-4" />
+                              </span>
+                              <h2 className="text-[17px] font-semibold text-neutral-950">
+                                School Calendar
+                              </h2>
+                            </div>
+                            <p className="text-xs text-neutral-500 mt-1.5">
+                              Upcoming holidays, exam weeks, parent meetings, and term dates.
+                            </p>
+                          </div>
+                          <span className="text-xs font-semibold text-indigo-600 shrink-0">
+                            Manage
+                          </span>
+                        </div>
+
+                        {upcomingEvents.length === 0 ? (
+                          <div className="py-10 text-center space-y-2">
+                            <p className="text-sm font-medium text-neutral-700">
+                              No upcoming events scheduled yet.
+                            </p>
+                            <p className="text-xs text-neutral-500">
+                              Create term milestones and school meetings under School Structure →
+                              Calendar.
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="mt-4 space-y-2.5">
+                            {upcomingEvents.map((ev) => (
+                              <div
+                                key={ev.id}
+                                className="p-3 rounded-xl bg-[#f5f6f7] flex items-center justify-between gap-3"
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-sm font-semibold text-neutral-900 truncate">
+                                    {ev.title}
+                                  </p>
+                                  <p className="text-xs text-neutral-500">
+                                    {ev.category} · {ev.audience}
+                                  </p>
+                                </div>
+                                <span className="text-xs font-medium text-neutral-700 shrink-0 tabular-nums">
+                                  {ev.date}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="pt-4 mt-4 border-t border-neutral-100 flex items-center justify-between text-xs font-medium text-neutral-500">
+                        <span>Active Term: {currentTermName}</span>
+                        <span className="text-indigo-600 font-semibold inline-flex items-center gap-1">
+                          Open Calendar <ArrowRight className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+                    </section>
+                  )}
+                </div>
+              )}
+
+              {/* Row 3: Customizable Office & Access Widgets (Office Inbox, Notices, Accounts & MFA) */}
+              {visibleOps.length > 0 && (
+                <div
+                  className={`grid grid-cols-1 md:grid-cols-2 gap-4 ${
+                    visibleOps.length === 3
+                      ? 'xl:grid-cols-3'
+                      : visibleOps.length === 2
+                        ? 'xl:grid-cols-2'
+                        : 'xl:grid-cols-1'
+                  }`}
+                >
+                  {visibleWidgets.officeInbox && (
+                    <section
+                      onClick={() => onNavigate('Comms', 'inbox')}
+                      className="bg-white hover:bg-neutral-50/70 rounded-[22px] p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] border border-neutral-200/60 cursor-pointer transition-colors flex flex-col justify-between gap-4"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[15.5px] font-semibold text-neutral-950 inline-flex items-center gap-2">
+                            <span className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                              <Mail className="w-4 h-4" />
+                            </span>
+                            Office Inbox
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 tabular-nums">
+                            {unreadMessages.length} Open
+                          </span>
+                        </div>
+                        <p className="text-xs text-neutral-500 mt-1.5">
+                          Incoming inquiries from parents and staff awaiting office reply or
+                          escalation.
+                        </p>
+                      </div>
+                      <p className="text-sm text-neutral-700 line-clamp-2">
+                        {unreadMessages[0]
+                          ? `Oldest open (${unreadMessages[0].sender}): ${unreadMessages[0].subject}`
+                          : 'All parent and staff messages have been answered.'}
+                      </p>
+                      <span className="text-xs font-semibold text-indigo-600 inline-flex items-center gap-1 pt-2 border-t border-neutral-100">
+                        Open Office Inbox <ArrowRight className="w-3.5 h-3.5" />
+                      </span>
+                    </section>
+                  )}
+
+                  {visibleWidgets.notices && (
+                    <section
+                      onClick={() => onNavigate('Comms', 'sent')}
+                      className="bg-white hover:bg-neutral-50/70 rounded-[22px] p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] border border-neutral-200/60 cursor-pointer transition-colors flex flex-col justify-between gap-4"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[15.5px] font-semibold text-neutral-950 inline-flex items-center gap-2">
+                            <span className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                              <Send className="w-4 h-4" />
+                            </span>
+                            Notices &amp; Broadcasts
+                          </span>
+                          <span className="text-xs font-medium text-neutral-500 tabular-nums">
+                            {sentNotices.length} Sent
+                          </span>
+                        </div>
+                        <p className="text-xs text-neutral-500 mt-1.5">
+                          Summarizes parent and staff notices across drafts, scheduled sends, and
+                          delivered messages.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2.5 text-center">
+                        <div className="p-2.5 rounded-xl bg-amber-50/80">
+                          <p className="text-xs text-amber-800">Drafts</p>
+                          <p className="text-base font-bold text-amber-900 tabular-nums">
+                            {draftNotices.length}
+                          </p>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-indigo-50/80">
+                          <p className="text-xs text-indigo-800">Scheduled</p>
+                          <p className="text-base font-bold text-indigo-900 tabular-nums">
+                            {scheduledNotices.length}
+                          </p>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-emerald-50/80">
+                          <p className="text-xs text-emerald-800">Delivered</p>
+                          <p className="text-base font-bold text-emerald-900 tabular-nums">
+                            {sentNotices.length}
+                          </p>
+                        </div>
+                      </div>
+                    </section>
+                  )}
+
+                  {visibleWidgets.accounts && (
+                    <section
+                      onClick={() => onNavigate('Users', 'users')}
+                      className="bg-white hover:bg-neutral-50/70 rounded-[22px] p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] border border-neutral-200/60 cursor-pointer transition-colors flex flex-col justify-between gap-4"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[15.5px] font-semibold text-neutral-950 inline-flex items-center gap-2">
+                            <span className="w-8 h-8 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center shrink-0">
+                              <KeyRound className="w-4 h-4" />
+                            </span>
+                            Accounts &amp; MFA
+                          </span>
+                          <span className="text-xs font-semibold text-neutral-500 tabular-nums">
+                            {users.length} Users
+                          </span>
+                        </div>
+                        <p className="text-xs text-neutral-500 mt-1.5">
+                          Monitors pending staff invitations, accounts without MFA enrolled, and
+                          deactivated access.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2 text-xs font-medium">
+                        <span className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700">
+                          Invites: {invitedUsers.length}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800">
+                          No MFA: {usersWithoutMfa.length}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-neutral-100 text-neutral-700">
+                          Deactivated: {deactivatedUsers.length}
+                        </span>
+                      </div>
+                      <span className="text-xs font-semibold text-indigo-600 inline-flex items-center gap-1 pt-2 border-t border-neutral-100">
+                        Manage Users &amp; Roles <ArrowRight className="w-3.5 h-3.5" />
+                      </span>
+                    </section>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {subTab === 'inbox' && (
+        <section className="bg-white rounded-[22px] border border-neutral-200/60 shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-5 sm:p-6 space-y-5">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-semibold text-neutral-950">Administrator Task Inbox</h2>
+              <p className="text-sm text-neutral-500 mt-0.5">
+                Filter pending office actions by category or waiting time and resolve directly.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value as InboxTypeFilter)}
+                className="px-3.5 py-2 rounded-xl bg-[#f5f6f7] text-sm text-neutral-900"
+              >
+                <option value="All">All Types</option>
+                <option value="Links">Guardian Links</option>
+                <option value="Imports">Imports</option>
+                <option value="Record Changes">Record Changes</option>
+                <option value="Accounts">Account Requests</option>
+                <option value="Roles">Role Requests</option>
+                <option value="Attendance">Attendance Corrections</option>
+                <option value="Office Inbox">Office Messages</option>
+                <option value="Documents">Documents</option>
+              </select>
+              <select
+                value={ageFilter}
+                onChange={(e) => setAgeFilter(e.target.value as AgeFilter)}
+                className="px-3.5 py-2 rounded-xl bg-[#f5f6f7] text-sm text-neutral-900"
+              >
+                <option value="All">All Ages</option>
+                <option value="Today">Today</option>
+                <option value="< 24h">Under 24h</option>
+                <option value="> 24h">Over 24h</option>
+              </select>
+            </div>
+          </div>
+
+          {filteredTasks.length === 0 ? (
+            <div className="py-14 text-center space-y-2">
+              <CheckCircle2 className="w-9 h-9 text-emerald-600 mx-auto" />
+              <p className="text-base font-semibold text-neutral-950">
+                Inbox clear for selected filter
+              </p>
+              <p className="text-sm text-neutral-500">
+                All office tasks matching this type and age filter have been handled.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-neutral-100">
+              {filteredTasks.map((task) => (
+                <div
+                  key={task.id}
+                  className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`text-[11.5px] font-semibold ${NOTICE_STATUS_TEXT[notice.status]}`}
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${task.tone}`}
                       >
-                        {notice.status}
+                        {task.type}
                       </span>
-                      <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
-                      <span className="text-[12.5px] font-medium text-[#0F172A] group-hover:text-[#5B3DF5] transition-colors">
-                        {notice.title}
+                      <span className="text-xs font-medium text-neutral-500">
+                        Waiting: {task.waitingAge} · {task.statusLabel}
                       </span>
-                      <span className="text-[12px] text-[#64748B]">
-                        · {notice.audience} · {notice.timestamp}
-                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={task.onOpen}
+                      className="text-left text-[15px] font-semibold text-neutral-950 hover:text-indigo-600 cursor-pointer block truncate"
+                    >
+                      {task.title}
                     </button>
-                  ))}
+                    <p className="text-sm text-neutral-500">{task.detail}</p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {task.secondaryLabel && task.onSecondary && (
+                      <button
+                        type="button"
+                        onClick={task.onSecondary}
+                        className="px-3.5 py-2 rounded-full bg-[#f5f6f7] hover:bg-neutral-200/70 text-sm font-medium text-neutral-700 cursor-pointer"
+                      >
+                        {task.secondaryLabel}
+                      </button>
+                    )}
+                    {task.primaryLabel && task.onPrimary && (
+                      <button
+                        type="button"
+                        onClick={task.onPrimary}
+                        className="px-4 py-2 rounded-full bg-black hover:bg-neutral-800 text-white text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-[#A78BFA]" />
+                        {task.primaryLabel}
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
-          </div>
-        ) : (
-          <div className="flex-1 min-w-0 overflow-hidden">
-            {activeNotice && (
-              <button
-                key={activeNotice.id}
-                type="button"
-                onClick={() =>
-                  onNavigate('Comms', activeNotice.status === 'Draft' ? 'compose' : 'delivery')
-                }
-                className="animate-notice-enter w-full flex items-center gap-2 text-left group cursor-pointer min-w-0"
-              >
-                <span
-                  className={`text-[11.5px] font-semibold shrink-0 ${
-                    NOTICE_STATUS_TEXT[activeNotice.status]
-                  }`}
-                >
-                  {activeNotice.status}
-                </span>
-                <span aria-hidden="true" className="text-[#CBD5E1] shrink-0">·</span>
-                <span className="text-[12.5px] font-medium text-[#0F172A] group-hover:text-[#5B3DF5] transition-colors truncate">
-                  {activeNotice.title}
-                </span>
-                <span className="hidden md:inline text-[12px] text-[#64748B] whitespace-nowrap shrink-0">
-                  · {activeNotice.audience} · {activeNotice.timestamp}
-                </span>
-              </button>
-            )}
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 shrink-0">
-          {tickerStyle === 'fade' && notices.length > 1 && (
-            <div className="inline-flex items-center gap-0.5 mr-1">
-              <button
-                type="button"
-                aria-label="Previous notice"
-                onClick={() =>
-                  setActiveNoticeIdx((prev) => (prev - 1 + notices.length) % notices.length)
-                }
-                className="w-7 h-7 rounded-lg hover:bg-[#F3F4F8] text-[#64748B] hover:text-[#0F172A] flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <span className="text-[11.5px] font-medium text-[#64748B] tabular-nums px-1">
-                {safeNoticeIdx + 1}/{notices.length}
-              </span>
-              <button
-                type="button"
-                aria-label="Next notice"
-                onClick={() => setActiveNoticeIdx((prev) => (prev + 1) % notices.length)}
-                className="w-7 h-7 rounded-lg hover:bg-[#F3F4F8] text-[#64748B] hover:text-[#0F172A] flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
           )}
-
-          <button
-            type="button"
-            onClick={() =>
-              setTickerStyle((prev) => (prev === 'marquee' ? 'fade' : 'marquee'))
-            }
-            className="h-7 px-2.5 rounded-lg bg-[#F3F4F8] hover:bg-[#E7E9F0] text-[#475569] text-[11.5px] font-medium transition-colors whitespace-nowrap cursor-pointer"
-            title="Switch between smooth marquee and fade-in spotlight"
-          >
-            {tickerStyle === 'marquee' ? 'Fade View' : 'Marquee'}
-          </button>
-
-          <button
-            type="button"
-            aria-label={tickerPaused ? 'Resume notices ticker' : 'Pause notices ticker'}
-            onClick={() => setTickerPaused((prev) => !prev)}
-            className="w-7 h-7 rounded-lg bg-[#F3F4F8] hover:bg-[#E7E9F0] text-[#475569] hover:text-[#0F172A] flex items-center justify-center transition-colors cursor-pointer"
-            title={tickerPaused ? 'Resume animation' : 'Pause animation'}
-          >
-            {tickerPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('Comms', 'compose')}
-            className="h-7 px-2.5 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] text-white text-[11.5px] font-medium transition-colors whitespace-nowrap cursor-pointer"
-          >
-            Compose
-          </button>
-        </div>
-      </section>
-
-      {/* 2. Single-Elevation 4-Column Executive KPI Strip */}
-      <section
-        aria-label="Daily School Operations Summary"
-        className="bg-white rounded-2xl border border-[#E4E7EC] grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#ECEEF2] overflow-hidden"
-      >
-        {/* KPI 1: Attendance Rate */}
-        <button
-          type="button"
-          onClick={() => onNavigate('Academics', 'attendance')}
-          className="p-5 sm:p-6 text-left hover:bg-[#FAFBFD] transition-colors cursor-pointer group flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[12.5px] font-medium text-[#64748B]">
-              Attendance Rate ({periodScope})
-            </span>
-            <ArrowUpRight className="w-4 h-4 text-[#94A3B8] group-hover:text-[#5B3DF5] transition-colors" />
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-2.5">
-            <span className="text-[30px] sm:text-[34px] font-semibold text-[#0F172A] tracking-tight tabular-nums leading-none">
-              {displayAttendance}%
-            </span>
-            <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#059669]">
-              <TrendingUp className="w-3.5 h-3.5" />
-              +2.4%
-            </span>
-          </div>
-          <p className="mt-2.5 text-[12px] text-[#64748B] tabular-nums">
-            {presentTotal} present · {lateTotal} late · {absentTotal} absent
-          </p>
-        </button>
-
-        {/* KPI 2: Action Queue */}
-        <button
-          type="button"
-          onClick={() => onNavigate('Academics', 'marks-approval')}
-          className="p-5 sm:p-6 text-left hover:bg-[#FAFBFD] transition-colors cursor-pointer group flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[12.5px] font-medium text-[#64748B]">Tasks Waiting</span>
-            <ArrowUpRight className="w-4 h-4 text-[#94A3B8] group-hover:text-[#5B3DF5] transition-colors" />
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-2.5">
-            <span className="text-[30px] sm:text-[34px] font-semibold text-[#0F172A] tracking-tight tabular-nums leading-none">
-              {totalPendingTasks}
-            </span>
-            <span className="text-[12px] font-medium text-[#DC2626] tabular-nums">
-              {missingRegisters.length} registers pending
-            </span>
-          </div>
-          <p className="mt-2.5 text-[12px] text-[#64748B] tabular-nums">
-            {pendingMarksApproval} marks · {pendingLinks} links ·{' '}
-            {pendingCorrectionsList.length + pendingAttCorrList.length} edits
-          </p>
-        </button>
-
-        {/* KPI 3: Fees Collected (Read-Only) */}
-        <button
-          type="button"
-          onClick={() => onNavigate('Comms', 'fee-policy')}
-          className="p-5 sm:p-6 text-left hover:bg-[#FAFBFD] transition-colors cursor-pointer group flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[12.5px] font-medium text-[#64748B]">
-              Fees Collected Today
-            </span>
-            <ArrowUpRight className="w-4 h-4 text-[#94A3B8] group-hover:text-[#5B3DF5] transition-colors" />
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-2.5">
-            <span className="text-[30px] sm:text-[34px] font-semibold text-[#0F172A] tracking-tight tabular-nums leading-none">
-              {formatCurrency(feesCollectedToday)}
-            </span>
-            <span className="text-[12px] font-medium text-[#059669]">Read-only</span>
-          </div>
-          <p className="mt-2.5 text-[12px] text-[#64748B] tabular-nums">
-            {formatCurrency(totalOutstanding)} total term balance outstanding
-          </p>
-        </button>
-
-        {/* KPI 4: Staff & Gate */}
-        <button
-          type="button"
-          onClick={() => onNavigate('People', 'staff')}
-          className="p-5 sm:p-6 text-left hover:bg-[#FAFBFD] transition-colors cursor-pointer group flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[12.5px] font-medium text-[#64748B]">Staff &amp; Gate Log</span>
-            <ArrowUpRight className="w-4 h-4 text-[#94A3B8] group-hover:text-[#5B3DF5] transition-colors" />
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-2.5">
-            <span className="text-[30px] sm:text-[34px] font-semibold text-[#0F172A] tracking-tight tabular-nums leading-none">
-              {staff.length - absentStaffCount}/{staff.length}
-            </span>
-            <span className="text-[12px] font-medium text-[#B45309] tabular-nums">
-              {absentStaffCount} absent today
-            </span>
-          </div>
-          <p className="mt-2.5 text-[12px] text-[#64748B] tabular-nums">
-            4 visitors signed in · 1 early student release
-          </p>
-        </button>
-      </section>
-
-      {/* 3. Main Analytical Split (7 / 5 Grid) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-7">
-          <AttendanceChart data={trendData} />
-        </div>
-
-        {/* Term Readiness & Subject Performance Panel */}
-        <section className="lg:col-span-5 bg-white rounded-2xl p-5 sm:p-6 border border-[#E4E7EC] flex flex-col justify-between">
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#F1F3F6]">
-              <div>
-                <h2 className="text-[16px] font-semibold text-[#0F172A] tracking-tight">
-                  Academic Progress
-                </h2>
-                <p className="text-[12px] text-[#64748B] mt-0.5">
-                  Readiness gauges &amp; subject submission benchmarks
-                </p>
-              </div>
-
-              <div className="inline-flex items-center p-0.5 rounded-lg bg-[#F3F4F8] border border-[#E4E7EC]">
-                <button
-                  type="button"
-                  onClick={() => setRightPanelTab('readiness')}
-                  className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                    rightPanelTab === 'readiness'
-                      ? 'bg-white text-[#0F172A] shadow-xs'
-                      : 'text-[#64748B] hover:text-[#0F172A]'
-                  }`}
-                >
-                  Readiness
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRightPanelTab('subjects')}
-                  className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                    rightPanelTab === 'subjects'
-                      ? 'bg-white text-[#0F172A] shadow-xs'
-                      : 'text-[#64748B] hover:text-[#0F172A]'
-                  }`}
-                >
-                  Subjects ({subjectAnalytics.length})
-                </button>
-              </div>
-            </div>
-
-            {rightPanelTab === 'readiness' ? (
-              <div className="divide-y divide-[#F1F3F6] mt-2">
-                {/* Gauge 1 */}
-                <button
-                  type="button"
-                  onClick={() => onNavigate('Academics', 'marks-approval')}
-                  className="w-full py-4 text-left hover:bg-[#FAFBFD] rounded-lg px-1.5 transition-colors cursor-pointer flex items-center gap-4"
-                >
-                  <div className="relative w-14 h-14 shrink-0">
-                    <svg viewBox="0 0 56 56" className="w-full h-full -rotate-90" aria-hidden="true">
-                      <circle cx="28" cy="28" r={ringRadius} fill="none" stroke="#F1F3F6" strokeWidth="5" />
-                      <circle
-                        cx="28"
-                        cy="28"
-                        r={ringRadius}
-                        fill="none"
-                        stroke="#5B3DF5"
-                        strokeWidth="5"
-                        strokeLinecap="round"
-                        strokeDasharray={ringCircumference}
-                        strokeDashoffset={ringCircumference * (1 - marksPct / 100)}
-                      />
-                    </svg>
-                    <span className="absolute inset-0 flex items-center justify-center text-[11.5px] font-semibold text-[#0F172A] tabular-nums">
-                      {marksPct}%
-                    </span>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13.5px] font-semibold text-[#0F172A]">
-                        {currentTermName ?? 'Term'} Marks Scored
-                      </span>
-                      <span className="text-[11.5px] font-medium text-[#B45309] whitespace-nowrap">
-                        {marksPct === 100 ? 'Complete' : 'In progress'}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[13px] text-[#475569] tabular-nums">
-                      <strong className="text-[#0F172A] font-semibold">{totalScoredStudents}</strong> /{' '}
-                      {totalExpectedStudents} student scores recorded
-                    </p>
-                  </div>
-                </button>
-
-                {/* Gauge 2 */}
-                <button
-                  type="button"
-                  onClick={() => onNavigate('Academics', 'attendance')}
-                  className="w-full py-4 text-left hover:bg-[#FAFBFD] rounded-lg px-1.5 transition-colors cursor-pointer flex items-center gap-4"
-                >
-                  <div className="relative w-14 h-14 shrink-0">
-                    <svg viewBox="0 0 56 56" className="w-full h-full -rotate-90" aria-hidden="true">
-                      <circle cx="28" cy="28" r={ringRadius} fill="none" stroke="#F1F3F6" strokeWidth="5" />
-                      <circle
-                        cx="28"
-                        cy="28"
-                        r={ringRadius}
-                        fill="none"
-                        stroke="#10B981"
-                        strokeWidth="5"
-                        strokeLinecap="round"
-                        strokeDasharray={ringCircumference}
-                        strokeDashoffset={ringCircumference * (1 - regPct / 100)}
-                      />
-                    </svg>
-                    <span className="absolute inset-0 flex items-center justify-center text-[11.5px] font-semibold text-[#0F172A] tabular-nums">
-                      {regPct}%
-                    </span>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13.5px] font-semibold text-[#0F172A]">
-                        Daily Class Registers
-                      </span>
-                      <span
-                        className={`text-[11.5px] font-medium whitespace-nowrap ${
-                          missingRegisters.length === 0 ? 'text-[#059669]' : 'text-[#DC2626]'
-                        }`}
-                      >
-                        {missingRegisters.length === 0
-                          ? 'All marked'
-                          : `${missingRegisters.length} pending`}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[13px] text-[#475569] tabular-nums">
-                      <strong className="text-[#0F172A] font-semibold">{markedRegistersCount}</strong> /{' '}
-                      {registers.length} classes submitted today
-                    </p>
-                  </div>
-                </button>
-
-                {/* Quick Highlight Row */}
-                <div className="pt-4 flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('Academics', 'term-closing')}
-                    className="text-[12.5px] font-medium text-[#5B3DF5] hover:text-[#4328D6] inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    Open Term Closing Checklist
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </button>
-                  {lateSubmission && (
-                    <button
-                      type="button"
-                      onClick={() => onRemindTeacher(lateSubmission)}
-                      className="text-[12px] font-medium text-[#DC2626] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <BellRing className="w-3.5 h-3.5" />
-                      Remind {lateSubmission.teacher}
-                    </button>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="mt-3 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="inline-flex items-center p-0.5 rounded-lg bg-[#F3F4F8] border border-[#E4E7EC]">
-                    <button
-                      type="button"
-                      onClick={() => setSubjectChartMode('scores')}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                        subjectChartMode === 'scores'
-                          ? 'bg-white text-[#0F172A] shadow-xs'
-                          : 'text-[#64748B] hover:text-[#0F172A]'
-                      }`}
-                    >
-                      Score Avg
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSubjectChartMode('completion')}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                        subjectChartMode === 'completion'
-                          ? 'bg-white text-[#0F172A] shadow-xs'
-                          : 'text-[#64748B] hover:text-[#0F172A]'
-                      }`}
-                    >
-                      Completion
-                    </button>
-                  </div>
-                  {lateSubmission && (
-                    <button
-                      type="button"
-                      onClick={() => onRemindTeacher(lateSubmission)}
-                      className="text-[11.5px] font-medium text-[#DC2626] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <BellRing className="w-3.5 h-3.5" />
-                      Remind late
-                    </button>
-                  )}
-                </div>
-
-                <div className="divide-y divide-[#F1F3F6]">
-                  {subjectAnalytics.map((row) => {
-                    const isHovered = hoveredClassRow === row.id;
-                    const barPct =
-                      subjectChartMode === 'scores' ? row.averageScore : row.completionPct;
-                    const barColor =
-                      row.status === 'Late'
-                        ? '#DC2626'
-                        : row.status === 'Approved'
-                        ? '#10B981'
-                        : '#5B3DF5';
-                    return (
-                      <button
-                        key={row.id}
-                        type="button"
-                        onClick={() =>
-                          onNavigate(
-                            'Academics',
-                            subjectChartMode === 'scores' ? 'broadsheets' : 'marks-monitor'
-                          )
-                        }
-                        onMouseEnter={() => setHoveredClassRow(row.id)}
-                        onMouseLeave={() => setHoveredClassRow(null)}
-                        className="w-full py-2.5 px-1 text-left hover:bg-[#FAFBFD] transition-colors cursor-pointer space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between gap-2 text-[12px]">
-                          <span className="font-medium text-[#0F172A] truncate">{row.label}</span>
-                          {subjectChartMode === 'scores' ? (
-                            <span className="inline-flex items-center gap-1.5 shrink-0 tabular-nums">
-                              <span className="font-semibold text-[#0F172A]">{row.averageScore}%</span>
-                              <span
-                                className={`text-[11px] font-semibold ${
-                                  row.delta >= 0 ? 'text-[#059669]' : 'text-[#DC2626]'
-                                }`}
-                              >
-                                {row.delta >= 0 ? `+${row.delta}` : row.delta}
-                              </span>
-                            </span>
-                          ) : (
-                            <span className="text-[11.5px] font-semibold text-[#0F172A] tabular-nums shrink-0">
-                              {isHovered
-                                ? row.status === 'Late'
-                                  ? 'Late · Remind'
-                                  : row.teacher.split(' ').pop()
-                                : `${row.completionPct}%`}
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="relative h-1.5 w-full rounded-full bg-[#F1F3F6] overflow-hidden">
-                          {subjectChartMode === 'scores' && (
-                            <div
-                              className="absolute inset-y-0 left-0 rounded-full bg-[#CBD5E1]"
-                              style={{ width: `${row.lastTermAvg}%` }}
-                              title={`Last term: ${row.lastTermAvg}%`}
-                            />
-                          )}
-                          <div
-                            className="relative h-full rounded-full transition-all duration-300"
-                            style={{
-                              width: `${barPct}%`,
-                              backgroundColor: barColor,
-                              opacity: hoveredClassRow && !isHovered ? 0.78 : 1,
-                            }}
-                          />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
         </section>
-      </div>
+      )}
 
-      {/* 4. Actionable Task Inbox + Enrolment & Pipeline Split (7 / 5 Grid) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* Task Inbox (7 cols) */}
-        <section className="lg:col-span-7 bg-white rounded-2xl p-5 sm:p-6 border border-[#E4E7EC] flex flex-col justify-between">
-          <div>
-            <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#F1F3F6]">
-              <div>
-                <h2 className="text-[16px] font-semibold text-[#0F172A] tracking-tight">
-                  Task Inbox{' '}
-                  <span className="text-[#64748B] font-normal tabular-nums">
-                    ({filteredInboxRows.length})
-                  </span>
-                </h2>
-                <p className="text-[12px] text-[#64748B] mt-0.5">
-                  Inline approvals, guardian link checks &amp; exceptions queue
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <select
-                  aria-label="Filter inbox by type"
-                  value={inboxTypeFilter}
-                  onChange={(e) => setInboxTypeFilter(e.target.value as InboxTaskType)}
-                  className="h-8 px-2.5 rounded-lg border border-[#E4E7EC] bg-[#F8F9FC] text-[12px] font-medium text-[#0F172A] cursor-pointer"
-                >
-                  {(
-                    [
-                      'All',
-                      'Marks',
-                      'Links',
-                      'Corrections',
-                      'Attendance',
-                      'Roles',
-                      'Imports',
-                      'Fee Policy',
-                      'Closing',
-                    ] as const
-                  ).map((t) => (
-                    <option key={t} value={t}>
-                      {t === 'All' ? 'All Types' : t}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Filter inbox by age"
-                  value={inboxAgeFilter}
-                  onChange={(e) => setInboxAgeFilter(e.target.value as InboxAgeFilter)}
-                  className="h-8 px-2.5 rounded-lg border border-[#E4E7EC] bg-[#F8F9FC] text-[12px] font-medium text-[#0F172A] cursor-pointer"
-                >
-                  <option value="All">All Ages</option>
-                  <option value="Today">Today</option>
-                  <option value="< 24h">&lt; 24h</option>
-                  <option value="> 24h">&gt; 24h</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="divide-y divide-[#F1F3F6] max-h-[380px] overflow-y-auto pr-1 mt-1">
-              {filteredInboxRows.length === 0 ? (
-                <p className="py-10 text-center text-[13px] text-[#64748B]">
-                  No pending tasks match the selected filters.
-                </p>
-              ) : (
-                filteredInboxRows.map((row) => (
-                  <div
-                    key={row.id}
-                    className="py-3 px-1.5 hover:bg-[#FAFBFD] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                  >
-                    <button
-                      type="button"
-                      onClick={row.onOpen}
-                      className="text-left min-w-0 flex-1 cursor-pointer group"
-                    >
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-[#64748B]">
-                        <span className={`font-semibold ${MODULE_TEXT_TONE[row.type] ?? 'text-[#475569]'}`}>
-                          {row.type}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className={`font-medium ${row.tone}`}>{row.statusText}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">{row.age}</span>
-                      </div>
-                      <p className="text-[13.5px] font-semibold text-[#0F172A] group-hover:text-[#5B3DF5] truncate mt-0.5">
-                        {row.title}
-                      </p>
-                      <p className="text-[12px] text-[#64748B] truncate">{row.subtitle}</p>
-                    </button>
-
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {row.secondaryLabel && row.secondaryAction && (
-                        <button
-                          type="button"
-                          onClick={row.secondaryAction}
-                          className="h-7 px-2.5 rounded-lg bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#DC2626] text-[11.5px] font-medium cursor-pointer transition-colors"
-                        >
-                          {row.secondaryLabel}
-                        </button>
-                      )}
-                      {row.primaryLabel && row.primaryAction && (
-                        <button
-                          type="button"
-                          onClick={row.primaryAction}
-                          className="h-7 px-2.5 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] text-white text-[11.5px] font-medium cursor-pointer transition-colors"
-                        >
-                          {row.primaryLabel}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={row.onOpen}
-                        className="h-7 px-2.5 rounded-lg border border-[#E4E7EC] bg-white hover:bg-[#F8F9FC] text-[#334155] text-[11.5px] font-medium cursor-pointer transition-colors"
-                      >
-                        Open
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* Right Stack (5 cols): Enrolment + Report Cards Pipeline */}
-        <div className="lg:col-span-5 flex flex-col gap-5">
-          {/* Enrolment by Level */}
-          <section className="bg-white rounded-2xl p-5 sm:p-6 border border-[#E4E7EC]">
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#F1F3F6] mb-3.5">
-              <div>
-                <h2 className="text-[15.5px] font-semibold text-[#0F172A]">Enrolment by Level</h2>
-                <p className="text-[12px] text-[#64748B] tabular-nums">
-                  {students.length} records · +{newIntakesCount} new intake · {withdrawnCount} withdrawn
-                </p>
+      {/* Dashboard Customization Modal */}
+      {customizeOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setCustomizeOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Customize Dashboard Widgets"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-white rounded-t-[24px] sm:rounded-[24px] border border-neutral-200 shadow-2xl p-5 sm:p-6 max-h-[88vh] overflow-y-auto space-y-5"
+          >
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-neutral-100">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-indigo-50 text-[#5B3DF5] flex items-center justify-center shrink-0">
+                  <SlidersHorizontal className="w-4.5 h-4.5" />
+                </span>
+                <div>
+                  <h2 className="text-lg font-semibold text-neutral-950">Customize Dashboard</h2>
+                  <p className="text-xs text-neutral-500">
+                    Choose which widgets appear on your Administrator Dashboard overview.
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
-                onClick={() => onNavigate('Students', 'list')}
-                className="text-[12.5px] font-medium text-[#5B3DF5] hover:text-[#4328D6] cursor-pointer"
+                onClick={() => setCustomizeOpen(false)}
+                aria-label="Close customization dialog"
+                className="w-8 h-8 rounded-full bg-neutral-100 hover:bg-neutral-200 flex items-center justify-center cursor-pointer"
               >
-                Directory
+                <X className="w-4 h-4" />
               </button>
             </div>
+
             <div className="space-y-3">
-              {levelEnrolment.map((lvl) => {
-                const pct = Math.min(100, Math.round((lvl.enrolled / Math.max(1, lvl.capacity)) * 100));
+              {DASHBOARD_WIDGETS.map((w) => {
+                const enabled = visibleWidgets[w.id];
                 return (
-                  <div key={lvl.level} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[12.5px] tabular-nums">
-                      <span className="font-medium text-[#0F172A]">{lvl.level}</span>
-                      <span className="text-[#64748B]">
-                        <strong className="text-[#0F172A]">{lvl.enrolled}</strong> / {lvl.capacity} seats ({pct}%)
-                      </span>
+                  <label
+                    key={w.id}
+                    className="p-3.5 rounded-2xl border border-neutral-200/80 hover:border-neutral-300 flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-semibold text-neutral-950">{w.label}</p>
+                        <span className="px-2 py-0.5 rounded-full bg-[#f5f6f7] text-neutral-600 text-[11px] font-medium">
+                          {w.group}
+                        </span>
+                      </div>
+                      <p className="text-xs text-neutral-500 mt-0.5">{w.description}</p>
                     </div>
-                    <div className="h-2 rounded-full bg-[#F1F3F6] overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-[#5B3DF5]"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
+                    <input
+                      type="checkbox"
+                      checked={enabled}
+                      onChange={() => toggleWidget(w.id)}
+                      className="w-4.5 h-4.5 accent-black cursor-pointer shrink-0"
+                    />
+                  </label>
                 );
               })}
             </div>
-          </section>
 
-          {/* Report Cards Pipeline */}
-          <section className="bg-white rounded-2xl p-5 sm:p-6 border border-[#E4E7EC] flex-1 flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#F1F3F6]">
-              <div>
-                <h2 className="text-[15.5px] font-semibold text-[#0F172A] flex items-center gap-1.5">
-                  <FileCheck2 className="w-4 h-4 text-[#059669]" />
-                  Report Cards Pipeline
-                </h2>
-                <p className="text-[12px] text-[#64748B]">
-                  Drafted, approved &amp; published class status
-                </p>
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-neutral-100">
               <button
                 type="button"
-                onClick={() => onNavigate('Academics', 'report-cards')}
-                className="text-[12.5px] font-medium text-[#5B3DF5] hover:text-[#4328D6] cursor-pointer"
+                onClick={resetWidgets}
+                className="px-3.5 py-2 rounded-full bg-[#f5f6f7] hover:bg-neutral-200/70 text-sm font-medium text-neutral-700 inline-flex items-center gap-1.5 cursor-pointer"
               >
-                Manage
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reset to Default
+              </button>
+              <button
+                type="button"
+                onClick={() => setCustomizeOpen(false)}
+                className="px-5 py-2 rounded-full bg-black hover:bg-neutral-800 text-white text-sm font-medium cursor-pointer"
+              >
+                Done
               </button>
             </div>
-
-            <div className="grid grid-cols-3 divide-x divide-[#ECEEF2] my-3 text-center tabular-nums">
-              <div className="px-2 py-2">
-                <p className="text-[11.5px] text-[#64748B]">Drafted</p>
-                <p className="mt-1 text-[22px] font-semibold text-[#0F172A]">{classes.length}</p>
-              </div>
-              <div className="px-2 py-2">
-                <p className="text-[11.5px] text-[#5B3DF5] font-medium">Approved</p>
-                <p className="mt-1 text-[22px] font-semibold text-[#5B3DF5]">
-                  {approvedSubjectsCount}/{marksSubmissions.length}
-                </p>
-              </div>
-              <div className="px-2 py-2">
-                <p className="text-[11.5px] text-[#059669] font-medium">Published</p>
-                <p className="mt-1 text-[22px] font-semibold text-[#059669]">
-                  {publishedClassesCount}/{classes.length}
-                </p>
-              </div>
-            </div>
-
-            <p className="text-[12px] text-[#64748B]">
-              Publishing requires approved subject marks and respects fee-hold rules in School Settings.
-            </p>
-          </section>
+          </div>
         </div>
-      </div>
-
+      )}
     </div>
   );
 }

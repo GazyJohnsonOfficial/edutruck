@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router';
 import {
   Bell,
   Settings,
@@ -12,12 +13,7 @@ import {
   ShieldCheck,
   LogOut,
 } from 'lucide-react';
-import type {
-  DirectorProfile,
-  LanguageCode,
-  NotificationItem,
-  TopNavTab,
-} from '../types/school';
+import type { DirectorProfile, LanguageCode, NotificationItem, TopNavTab } from '../types/school';
 
 interface TopNavProps {
   activeNav: TopNavTab;
@@ -26,6 +22,8 @@ interface TopNavProps {
   onChangeLanguage: (lang: LanguageCode) => void;
   notifications: NotificationItem[];
   directorProfile: DirectorProfile;
+  heldPortalRoles?: Array<{ key: string; name: string }>;
+  onSwitchPortalRole?: (roleKey: string) => void;
   onMarkAllRead: () => void;
   onResetLayout: () => void;
   onOpenCommandPalette: () => void;
@@ -47,11 +45,14 @@ export const TopNav: React.FC<TopNavProps> = ({
   onChangeLanguage,
   notifications,
   directorProfile,
+  heldPortalRoles = [],
+  onSwitchPortalRole,
   onMarkAllRead,
   onResetLayout,
   onOpenCommandPalette,
   onLogout,
 }) => {
+  const navigate = useNavigate();
   const [openMenu, setOpenMenu] = useState<'notifications' | 'language' | 'profile' | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -76,13 +77,7 @@ export const TopNav: React.FC<TopNavProps> = ({
         className="flex items-center gap-2 sm:gap-2.5 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6A1A] rounded-full pr-1 sm:pr-2 cursor-pointer"
       >
         <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#FF6A1A] flex items-center justify-center shadow-[0_4px_12px_rgba(255,106,26,0.28)] transition-transform duration-200 group-hover:scale-[1.03] shrink-0">
-          <svg
-            width="18"
-            height="16"
-            viewBox="0 0 18 16"
-            fill="none"
-            aria-hidden="true"
-          >
+          <svg width="18" height="16" viewBox="0 0 18 16" fill="none" aria-hidden="true">
             <rect x="2" y="2" width="14" height="2.6" rx="1.3" fill="white" />
             <rect x="2" y="6.7" width="10.5" height="2.6" rx="1.3" fill="white" />
             <rect x="2" y="11.4" width="6.5" height="2.6" rx="1.3" fill="white" />
@@ -207,10 +202,19 @@ export const TopNav: React.FC<TopNavProps> = ({
             <path d="M26 44 L32 51 L38 44 Z" fill="#ECEFF4" />
             <rect x="27" y="36" width="10" height="10" rx="4" fill="#D59775" />
             <ellipse cx="32" cy="27" rx="11" ry="13" fill="url(#dirSkinGrad)" />
-            <path d="M20 26 C20 13, 44 13, 44 26 C42 19, 36 17, 31 18 C25 18, 22 21, 20 26 Z" fill="#2B1D16" />
+            <path
+              d="M20 26 C20 13, 44 13, 44 26 C42 19, 36 17, 31 18 C25 18, 22 21, 20 26 Z"
+              fill="#2B1D16"
+            />
             <circle cx="28" cy="26" r="1.4" fill="#241C18" />
             <circle cx="36" cy="26" r="1.4" fill="#241C18" />
-            <path d="M28.5 32 Q32 34.5 35.5 32" stroke="#9B5B44" strokeWidth="1.5" strokeLinecap="round" fill="none" />
+            <path
+              d="M28.5 32 Q32 34.5 35.5 32"
+              stroke="#9B5B44"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              fill="none"
+            />
           </svg>
         </button>
 
@@ -236,9 +240,7 @@ export const TopNav: React.FC<TopNavProps> = ({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12.5px] font-semibold text-[#181818]">
-                      {item.title}
-                    </span>
+                    <span className="text-[12.5px] font-semibold text-[#181818]">{item.title}</span>
                     <span className="text-[11px] text-[#888888] shrink-0">{item.time}</span>
                   </div>
                   <p className="text-[12px] text-[#5E5E5E] mt-1 leading-snug">{item.detail}</p>
@@ -339,6 +341,52 @@ export const TopNav: React.FC<TopNavProps> = ({
               </button>
 
               <div className="pt-1.5 mt-1.5 border-t border-black/[0.06] space-y-1">
+                <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#888888]">
+                  Cross-School Modules
+                </div>
+                {(
+                  [
+                    ['/app/operations', 'Gate, Admissions & Welfare'],
+                    ['/app/spending', 'Spending & Budgets'],
+                    ['/app/analytics', 'Analytics & Transcripts'],
+                    ['/app/store', 'School Storefront'],
+                  ] as const
+                ).map(([route, label]) => (
+                  <button
+                    key={route}
+                    type="button"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      navigate(route);
+                    }}
+                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-[12.5px] font-medium text-[#222222] hover:bg-[#F5F5F5] cursor-pointer"
+                  >
+                    <span>{label}</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-[#FF6A1A]" />
+                  </button>
+                ))}
+              </div>
+
+              <div className="pt-1.5 mt-1.5 border-t border-black/[0.06] space-y-1">
+                {heldPortalRoles
+                  .filter(
+                    (r) =>
+                      r.key === 'administrator' || r.key === 'headteacher' || r.key === 'teacher',
+                  )
+                  .map((r) => (
+                    <button
+                      key={r.key}
+                      type="button"
+                      onClick={() => {
+                        setOpenMenu(null);
+                        onSwitchPortalRole?.(r.key);
+                      }}
+                      className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-[12.5px] font-medium text-[#222222] hover:bg-[#F5F5F5] cursor-pointer"
+                    >
+                      <span>Switch to {r.name}</span>
+                      <ArrowRight className="w-3.5 h-3.5 text-[#FF6A1A]" />
+                    </button>
+                  ))}
                 <button
                   type="button"
                   onClick={() => {

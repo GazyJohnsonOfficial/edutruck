@@ -56,6 +56,10 @@ function isDeliverableEmail(addr) {
  */
 export async function sendMail({ to, subject, text, html, fromName, replyTo }) {
   const cfg = smtpConfig();
+  if (!isDeliverableEmail(to)) {
+    console.log(`[mail:dev] (non-routable recipient — logged cleanly)\n  to: ${to}\n  subject: ${subject}\n  ${text.split('\n')[0]}`);
+    return { delivered: false, skippedTestDomain: true };
+  }
   if (!cfg) {
     console.log(`[mail:dev] (SMTP not configured — email not sent)\n  to: ${to}\n  subject: ${subject}\n  ${text.split('\n')[0]}`);
     return { delivered: false };

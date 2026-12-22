@@ -164,7 +164,11 @@ export function adminUpdateStudent(input: {
   });
 }
 
-export function adminUpdateStudentProfile(schoolId: string, studentId: string, fields: Record<string, unknown>) {
+export function adminUpdateStudentProfile(
+  schoolId: string,
+  studentId: string,
+  fields: Record<string, unknown>,
+) {
   return rpc<{ success: boolean }>('admin_update_student_profile', {
     p_school: schoolId,
     p_student: studentId,
@@ -180,7 +184,12 @@ export function adminChangeStudentClass(schoolId: string, studentId: string, cla
   });
 }
 
-export function adminChangeStudentStatus(schoolId: string, studentId: string, status: string, reason?: string) {
+export function adminChangeStudentStatus(
+  schoolId: string,
+  studentId: string,
+  status: string,
+  reason?: string,
+) {
   return rpc<{ success: boolean }>('admin_change_student_status', {
     p_school: schoolId,
     p_student: studentId,
@@ -204,7 +213,12 @@ export function adminStudentGuardians(schoolId: string, studentId: string) {
   });
 }
 
-export function adminVerifyGuardianLink(schoolId: string, linkId: string, verified: boolean, reason?: string) {
+export function adminVerifyGuardianLink(
+  schoolId: string,
+  linkId: string,
+  verified: boolean,
+  reason?: string,
+) {
   return rpc<{ success: boolean }>('admin_verify_guardian_link', {
     p_school: schoolId,
     p_link: linkId,
@@ -221,7 +235,12 @@ export function adminUnlinkGuardian(schoolId: string, linkId: string, reason?: s
   });
 }
 
-export function adminLinkGuardian(schoolId: string, studentId: string, guardianId: string, relationship?: string) {
+export function adminLinkGuardian(
+  schoolId: string,
+  studentId: string,
+  guardianId: string,
+  relationship?: string,
+) {
   return rpc<{ success: boolean; linkId?: string }>('admin_link_guardian', {
     p_school: schoolId,
     p_student: studentId,
@@ -282,7 +301,12 @@ export function adminAddCollectorAuthorization(input: {
   });
 }
 
-export function adminContactRepair(schoolId: string, guardianId: string, newPhone: string, reason?: string) {
+export function adminContactRepair(
+  schoolId: string,
+  guardianId: string,
+  newPhone: string,
+  reason?: string,
+) {
   return rpc<{ success: boolean }>('admin_contact_repair', {
     p_school: schoolId,
     p_guardian: guardianId,
@@ -314,7 +338,12 @@ export function adminDeleteDocument(schoolId: string, documentId: string) {
   });
 }
 
-export function adminAddStudentNote(schoolId: string, studentId: string, note: string, visibility?: string) {
+export function adminAddStudentNote(
+  schoolId: string,
+  studentId: string,
+  note: string,
+  visibility?: string,
+) {
   return rpc<{ success: boolean }>('admin_add_student_note', {
     p_school: schoolId,
     p_student: studentId,
@@ -334,7 +363,12 @@ export function adminDeleteStudentNote(schoolId: string, noteId: string) {
 // Import
 // ---------------------------------------------------------------------------
 
-export function adminCreateImportBatch(schoolId: string, kind: string, fileName: string, totalRows: number) {
+export function adminCreateImportBatch(
+  schoolId: string,
+  kind: string,
+  fileName: string,
+  totalRows: number,
+) {
   return rpc<string>('admin_create_import_batch', {
     p_school: schoolId,
     p_kind: kind,
@@ -343,7 +377,13 @@ export function adminCreateImportBatch(schoolId: string, kind: string, fileName:
   });
 }
 
-export function adminAddImportRow(schoolId: string, batchId: string, rowNo: number, raw: Record<string, unknown>, errors: unknown[] = []) {
+export function adminAddImportRow(
+  schoolId: string,
+  batchId: string,
+  rowNo: number,
+  raw: Record<string, unknown>,
+  errors: unknown[] = [],
+) {
   return rpc<string>('admin_add_import_row', {
     p_school: schoolId,
     p_batch_id: batchId,
@@ -378,7 +418,13 @@ export function adminRollbackImport(schoolId: string, batchId: string) {
 // Academics
 // ---------------------------------------------------------------------------
 
-export function adminCreateAcademicYear(schoolId: string, name: string, startsOn: string, endsOn: string, isCurrent = false) {
+export function adminCreateAcademicYear(
+  schoolId: string,
+  name: string,
+  startsOn: string,
+  endsOn: string,
+  isCurrent = false,
+) {
   return rpc<string>('admin_create_academic_year', {
     p_school: schoolId,
     p_name: name,
@@ -388,7 +434,14 @@ export function adminCreateAcademicYear(schoolId: string, name: string, startsOn
   });
 }
 
-export function adminCreateTerm(schoolId: string, academicYearId: string, name: string, ordinal: number, startsOn: string, endsOn: string) {
+export function adminCreateTerm(
+  schoolId: string,
+  academicYearId: string,
+  name: string,
+  ordinal: number,
+  startsOn: string,
+  endsOn: string,
+) {
   return rpc<string>('admin_create_term', {
     p_school: schoolId,
     p_academic_year_id: academicYearId,
@@ -399,7 +452,12 @@ export function adminCreateTerm(schoolId: string, academicYearId: string, name: 
   });
 }
 
-export function adminSetTermStatus(schoolId: string, termId: string, status: string, reason?: string) {
+export function adminSetTermStatus(
+  schoolId: string,
+  termId: string,
+  status: string,
+  reason?: string,
+) {
   return rpc<void>('admin_set_term_status', {
     p_school: schoolId,
     p_term_id: termId,
@@ -438,7 +496,13 @@ export function adminUnlockTerm(schoolId: string, termId: string, reason: string
   });
 }
 
-export function adminCreateClass(schoolId: string, name: string, levelId: string, stream?: string, capacity?: number) {
+export function adminCreateClass(
+  schoolId: string,
+  name: string,
+  levelId: string,
+  stream?: string,
+  capacity?: number,
+) {
   return rpc<string>('admin_create_class', {
     p_school: schoolId,
     p_name: name,
@@ -448,7 +512,11 @@ export function adminCreateClass(schoolId: string, name: string, levelId: string
   });
 }
 
-export function adminUpdateClass(schoolId: string, classId: string, fields: { name?: string; stream?: string; capacity?: number }) {
+export function adminUpdateClass(
+  schoolId: string,
+  classId: string,
+  fields: { name?: string; stream?: string; capacity?: number },
+) {
   return rpc<void>('admin_update_class', {
     p_school: schoolId,
     p_class_id: classId,
@@ -466,7 +534,12 @@ export function adminAssignClassTeacher(schoolId: string, classId: string, membe
   });
 }
 
-export function adminCreateSubject(schoolId: string, code: string, name: string, isCompulsory = true) {
+export function adminCreateSubject(
+  schoolId: string,
+  code: string,
+  name: string,
+  isCompulsory = true,
+) {
   return rpc<string>('admin_create_subject', {
     p_school: schoolId,
     p_code: code,
@@ -475,7 +548,13 @@ export function adminCreateSubject(schoolId: string, code: string, name: string,
   });
 }
 
-export function adminAssignSubjectToClass(schoolId: string, classId: string, subjectId: string, academicYearId: string, weight = 1) {
+export function adminAssignSubjectToClass(
+  schoolId: string,
+  classId: string,
+  subjectId: string,
+  academicYearId: string,
+  weight = 1,
+) {
   return rpc<string>('admin_assign_subject_to_class', {
     p_school: schoolId,
     p_class_id: classId,
@@ -485,7 +564,13 @@ export function adminAssignSubjectToClass(schoolId: string, classId: string, sub
   });
 }
 
-export function adminCreateTeacherAssignment(schoolId: string, membershipId: string, classId: string, subjectId: string, academicYearId: string) {
+export function adminCreateTeacherAssignment(
+  schoolId: string,
+  membershipId: string,
+  classId: string,
+  subjectId: string,
+  academicYearId: string,
+) {
   return rpc<string>('admin_create_teacher_assignment', {
     p_school: schoolId,
     p_teacher_membership_id: membershipId,
@@ -519,7 +604,14 @@ export function adminCreateGradingScheme(schoolId: string, name: string, isActiv
   });
 }
 
-export function adminAddGradingBand(schoolId: string, schemeId: string, scoreRange: string, grade: string, remark?: string, points = 0) {
+export function adminAddGradingBand(
+  schoolId: string,
+  schemeId: string,
+  scoreRange: string,
+  grade: string,
+  remark?: string,
+  points = 0,
+) {
   return rpc<string>('admin_add_grading_band', {
     p_school: schoolId,
     p_scheme_id: schemeId,
@@ -530,7 +622,11 @@ export function adminAddGradingBand(schoolId: string, schemeId: string, scoreRan
   });
 }
 
-export function adminUpdateGradingBand(schoolId: string, bandId: string, fields: Record<string, unknown>) {
+export function adminUpdateGradingBand(
+  schoolId: string,
+  bandId: string,
+  fields: Record<string, unknown>,
+) {
   return rpc<{ success: boolean }>('admin_update_grading_band', {
     p_school: schoolId,
     p_band: bandId,
@@ -605,7 +701,12 @@ export function adminPublishReportCards(schoolId: string, classId: string, termI
   });
 }
 
-export function adminWithdrawReportCards(schoolId: string, classId: string, termId: string, reason: string) {
+export function adminWithdrawReportCards(
+  schoolId: string,
+  classId: string,
+  termId: string,
+  reason: string,
+) {
   return rpc<number>('admin_withdraw_report_cards', {
     p_school: schoolId,
     p_class_id: classId,
@@ -632,7 +733,11 @@ export function adminRecordAttendance(
   });
 }
 
-export function adminApproveAttendanceCorrection(schoolId: string, correctionId: string, comment?: string) {
+export function adminApproveAttendanceCorrection(
+  schoolId: string,
+  correctionId: string,
+  comment?: string,
+) {
   return rpc<{ success: boolean }>('admin_approve_attendance_correction', {
     p_school: schoolId,
     p_correction: correctionId,
@@ -640,7 +745,11 @@ export function adminApproveAttendanceCorrection(schoolId: string, correctionId:
   });
 }
 
-export function adminRejectAttendanceCorrection(schoolId: string, correctionId: string, reason?: string) {
+export function adminRejectAttendanceCorrection(
+  schoolId: string,
+  correctionId: string,
+  reason?: string,
+) {
   return rpc<{ success: boolean }>('admin_reject_attendance_correction', {
     p_school: schoolId,
     p_correction: correctionId,
@@ -742,7 +851,12 @@ export function adminAssignRole(
   });
 }
 
-export function adminCreateRole(schoolId: string, name: string, description: string, permissionKeys: string[]) {
+export function adminCreateRole(
+  schoolId: string,
+  name: string,
+  description: string,
+  permissionKeys: string[],
+) {
   return rpc<{ success: boolean; roleId: string }>('admin_create_role', {
     p_school: schoolId,
     p_name: name,
@@ -751,7 +865,12 @@ export function adminCreateRole(schoolId: string, name: string, description: str
   });
 }
 
-export function adminSetRolePermission(schoolId: string, roleId: string, permission: string, enabled: boolean) {
+export function adminSetRolePermission(
+  schoolId: string,
+  roleId: string,
+  permission: string,
+  enabled: boolean,
+) {
   return rpc<{ success: boolean }>('admin_set_role_permission', {
     p_school: schoolId,
     p_role: roleId,
@@ -760,7 +879,12 @@ export function adminSetRolePermission(schoolId: string, roleId: string, permiss
   });
 }
 
-export function adminDecideChangeRequest(schoolId: string, requestId: string, status: 'approved' | 'rejected', note?: string) {
+export function adminDecideChangeRequest(
+  schoolId: string,
+  requestId: string,
+  status: 'approved' | 'rejected',
+  note?: string,
+) {
   return rpc<{ success: boolean }>('admin_decide_change_request', {
     p_school: schoolId,
     p_request: requestId,
@@ -795,7 +919,12 @@ export function adminComposeNotice(input: {
   });
 }
 
-export function adminSetMessageStatus(schoolId: string, messageId: string, status: string, internalNote?: string) {
+export function adminSetMessageStatus(
+  schoolId: string,
+  messageId: string,
+  status: string,
+  internalNote?: string,
+) {
   return rpc<{ success: boolean }>('admin_set_message_status', {
     p_school: schoolId,
     p_message: messageId,
@@ -820,7 +949,14 @@ export function adminReplyMessage(schoolId: string, messageId: string, body: str
   });
 }
 
-export function adminCreateEvent(schoolId: string, title: string, description: string, eventDate: string, eventType = 'event', audience = 'all') {
+export function adminCreateEvent(
+  schoolId: string,
+  title: string,
+  description: string,
+  eventDate: string,
+  eventType = 'event',
+  audience = 'all',
+) {
   return rpc<string>('admin_create_event', {
     p_school: schoolId,
     p_title: title,
@@ -831,7 +967,13 @@ export function adminCreateEvent(schoolId: string, title: string, description: s
   });
 }
 
-export function adminRequestFeeChange(schoolId: string, changeType: string, oldValue: string, newValue: string, reason: string) {
+export function adminRequestFeeChange(
+  schoolId: string,
+  changeType: string,
+  oldValue: string,
+  newValue: string,
+  reason: string,
+) {
   return rpc<{ success: boolean }>('admin_request_fee_change', {
     p_school: schoolId,
     p_change_type: changeType,
@@ -984,7 +1126,12 @@ export function adminStudentNumbering(schoolId: string) {
   );
 }
 
-export function adminSetMarkState(schoolId: string, sheetId: string, studentId: string, state: 'Absent' | 'Exempt') {
+export function adminSetMarkState(
+  schoolId: string,
+  sheetId: string,
+  studentId: string,
+  state: 'Absent' | 'Exempt',
+) {
   return rpc<{ success: boolean }>('admin_set_mark_state', {
     p_school: schoolId,
     p_sheet: sheetId,
@@ -1025,7 +1172,12 @@ export function adminReinstateStudent(schoolId: string, studentId: string, reaso
   });
 }
 
-export function adminBulkMoveStudents(schoolId: string, fromClassId: string, toClassId: string, studentIds: string[]) {
+export function adminBulkMoveStudents(
+  schoolId: string,
+  fromClassId: string,
+  toClassId: string,
+  studentIds: string[],
+) {
   return rpc<{ success: boolean }>('admin_bulk_move_students', {
     p_school: schoolId,
     p_from_class: fromClassId,
@@ -1058,7 +1210,12 @@ export function adminBlockParentPhone(schoolId: string, phoneE164: string, reaso
   });
 }
 
-export function adminVerifyGuardian(schoolId: string, linkId: string, method: string, notes?: string) {
+export function adminVerifyGuardian(
+  schoolId: string,
+  linkId: string,
+  method: string,
+  notes?: string,
+) {
   return rpc<{ success: boolean }>('admin_verify_guardian', {
     p_school: schoolId,
     p_link_id: linkId,
@@ -1067,7 +1224,11 @@ export function adminVerifyGuardian(schoolId: string, linkId: string, method: st
   });
 }
 
-export function adminResolveDataQualityIssue(schoolId: string, issueId: string, resolution: string) {
+export function adminResolveDataQualityIssue(
+  schoolId: string,
+  issueId: string,
+  resolution: string,
+) {
   return rpc<{ success: boolean }>('admin_resolve_data_quality_issue', {
     p_school: schoolId,
     p_issue: issueId,
@@ -1075,7 +1236,12 @@ export function adminResolveDataQualityIssue(schoolId: string, issueId: string, 
   });
 }
 
-export function adminLogReportExport(schoolId: string, reportKey: string, format: string, sensitive: boolean) {
+export function adminLogReportExport(
+  schoolId: string,
+  reportKey: string,
+  format: string,
+  sensitive: boolean,
+) {
   return rpc<{ success: boolean }>('log_report_export', {
     p_school: schoolId,
     p_report_key: reportKey,
@@ -1161,5 +1327,289 @@ export function adminStudentAttendanceDays(schoolId: string, studentId: string, 
     p_school: schoolId,
     p_student: studentId,
     p_days: days,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Pure School Administrator RPCs (0051_pure_administrator_rebuild)
+// ---------------------------------------------------------------------------
+
+export interface AdminWorkspaceExtras {
+  statusRequests: {
+    id: string;
+    studentId: string;
+    studentName: string;
+    admissionNo: string;
+    requestedStatus: string;
+    effectiveDate: string;
+    reason: string;
+    status: string;
+    decisionNote?: string | null;
+    createdAt: string;
+  }[];
+  promotionBatches: {
+    id: string;
+    title: string;
+    sourceClassId: string;
+    sourceClassName: string | null;
+    status: string;
+    createdAt: string;
+    items: {
+      id: string;
+      studentId: string;
+      studentName: string;
+      admissionNo: string;
+      proposedClassId: string | null;
+      disposition: string;
+      note: string | null;
+    }[];
+  }[];
+  recordCorrections: {
+    id: string;
+    studentId: string;
+    studentName: string;
+    requestedByLabel: string;
+    fieldName: string;
+    oldValue: string | null;
+    newValue: string;
+    reason: string;
+    documentPath: string | null;
+    status: string;
+    createdAt: string;
+  }[];
+  housesGroups: {
+    id: string;
+    kind: string;
+    name: string;
+    patronName: string | null;
+    description: string | null;
+    memberCount: number;
+  }[];
+  generatedLetters: {
+    id: string;
+    studentId: string;
+    studentName: string;
+    letterType: string;
+    referenceNo: string;
+    recipientName: string | null;
+    bodyPreview: string;
+    createdAt: string;
+  }[];
+  accessReviews: {
+    id: string;
+    reviewerName: string;
+    usersReviewed: number;
+    issuesFlagged: number;
+    checklist: Record<string, unknown>;
+    summary: string;
+    createdAt: string;
+  }[];
+  supportRequests: {
+    id: string;
+    pagePath: string;
+    subject: string;
+    details: string;
+    status: string;
+    createdAt: string;
+  }[];
+}
+
+export function adminWorkspaceExtras(schoolId: string) {
+  return rpc<AdminWorkspaceExtras>('admin_workspace_extras', {
+    p_school: schoolId,
+  });
+}
+
+export function adminPrepareStatusRequest(input: {
+  schoolId: string;
+  studentId: string;
+  requestedStatus: 'suspended' | 'withdrawn' | 'graduated' | 'active';
+  reason: string;
+  effectiveDate?: string;
+  docPath?: string;
+}) {
+  return rpc<string>('admin_prepare_status_request', {
+    p_school: input.schoolId,
+    p_student: input.studentId,
+    p_requested_status: input.requestedStatus,
+    p_reason: input.reason,
+    p_effective_date: input.effectiveDate ?? null,
+    p_doc_path: input.docPath ?? null,
+  });
+}
+
+export function adminApplyStatusRequest(schoolId: string, requestId: string) {
+  return rpc<{ success: boolean }>('admin_apply_status_request', {
+    p_school: schoolId,
+    p_request_id: requestId,
+  });
+}
+
+export function adminSavePromotionBatch(
+  schoolId: string,
+  sourceClassId: string,
+  title: string,
+  items: {
+    student_id: string;
+    proposed_class_id?: string | null;
+    disposition: string;
+    note?: string | null;
+  }[],
+) {
+  return rpc<string>('admin_save_promotion_batch', {
+    p_school: schoolId,
+    p_source_class_id: sourceClassId,
+    p_title: title,
+    p_items: items,
+  });
+}
+
+export function adminSubmitPromotionBatch(schoolId: string, batchId: string) {
+  return rpc<{ success: boolean }>('admin_submit_promotion_batch', {
+    p_school: schoolId,
+    p_batch_id: batchId,
+  });
+}
+
+export function adminApplyPromotionBatch(schoolId: string, batchId: string) {
+  return rpc<{ success: boolean; appliedCount: number }>('admin_apply_promotion_batch', {
+    p_school: schoolId,
+    p_batch_id: batchId,
+  });
+}
+
+export function adminApplyRecordCorrection(input: {
+  schoolId: string;
+  studentId: string;
+  fieldName: 'first_name' | 'last_name' | 'dob' | 'address' | 'preferred_name';
+  newValue: string;
+  reason: string;
+  documentPath?: string;
+  requestedByLabel?: string;
+}) {
+  return rpc<string>('admin_apply_record_correction', {
+    p_school: input.schoolId,
+    p_student: input.studentId,
+    p_field_name: input.fieldName,
+    p_new_value: input.newValue,
+    p_reason: input.reason,
+    p_document_path: input.documentPath ?? null,
+    p_requested_by_label: input.requestedByLabel ?? 'Office Correction',
+  });
+}
+
+export function adminUpsertHouseGroup(input: {
+  schoolId: string;
+  kind: 'house' | 'club' | 'group';
+  name: string;
+  patron?: string;
+  description?: string;
+  id?: string;
+}) {
+  return rpc<string>('admin_upsert_house_group', {
+    p_school: input.schoolId,
+    p_kind: input.kind,
+    p_name: input.name,
+    p_patron: input.patron ?? null,
+    p_description: input.description ?? null,
+    p_id: input.id ?? null,
+  });
+}
+
+export function adminDeleteHouseGroup(schoolId: string, id: string) {
+  return rpc<void>('admin_delete_house_group', {
+    p_school: schoolId,
+    p_id: id,
+  });
+}
+
+export function adminGenerateLetter(input: {
+  schoolId: string;
+  studentId: string;
+  letterType: 'enrolment_confirmation' | 'introduction_letter' | 'attendance_letter';
+  recipient?: string;
+}) {
+  return rpc<{ id: string; referenceNo: string; bodyPreview: string }>('admin_generate_letter', {
+    p_school: input.schoolId,
+    p_student: input.studentId,
+    p_letter_type: input.letterType,
+    p_recipient: input.recipient ?? null,
+  });
+}
+
+export function adminSubmitAccessReview(input: {
+  schoolId: string;
+  usersReviewed: number;
+  issuesFlagged: number;
+  checklist: Record<string, unknown>;
+  summary: string;
+}) {
+  return rpc<string>('admin_submit_access_review', {
+    p_school: input.schoolId,
+    p_users_reviewed: input.usersReviewed,
+    p_issues_flagged: input.issuesFlagged,
+    p_checklist: input.checklist,
+    p_summary: input.summary,
+  });
+}
+
+export function adminCreateSupportRequest(input: {
+  schoolId: string;
+  pagePath: string;
+  subject: string;
+  details: string;
+}) {
+  return rpc<string>('admin_create_support_request', {
+    p_school: input.schoolId,
+    p_page_path: input.pagePath,
+    p_subject: input.subject,
+    p_details: input.details,
+  });
+}
+
+export function adminApplyAttendanceCorrectionWithinWindow(
+  schoolId: string,
+  correctionId: string,
+  comment?: string,
+) {
+  return rpc<{ outcome: 'applied' | 'forwarded_to_headteacher'; withinWindow: boolean }>(
+    'admin_apply_attendance_correction_within_window',
+    {
+      p_school: schoolId,
+      p_correction: correctionId,
+      p_comment: comment ?? null,
+    },
+  );
+}
+
+export function adminUpdateGuardianPhoneSensitive(
+  schoolId: string,
+  guardianId: string,
+  newPhone: string,
+  reason: string,
+) {
+  return rpc<{ success: boolean }>('admin_update_guardian_phone_sensitive', {
+    p_school: schoolId,
+    p_guardian: guardianId,
+    p_new_phone: newPhone,
+    p_reason: reason,
+  });
+}
+
+export function adminRequestBulkNotice(input: {
+  schoolId: string;
+  title: string;
+  body: string;
+  audience: string;
+  channels: string[];
+  scheduledAt?: string | null;
+}) {
+  return rpc<string>('admin_request_bulk_notice', {
+    p_school: input.schoolId,
+    p_title: input.title,
+    p_body: input.body,
+    p_audience: input.audience,
+    p_channels: input.channels,
+    p_scheduled_at: input.scheduledAt ?? null,
   });
 }

@@ -15,9 +15,7 @@ export function AdminGate() {
 
   if (loading || !schoolId) {
     return (
-      <div className="flex h-64 items-center justify-center text-sm text-slate-500">
-        Loading…
-      </div>
+      <div className="flex h-64 items-center justify-center text-sm text-slate-500">Loading…</div>
     );
   }
 
@@ -36,6 +34,16 @@ export function AdminGate() {
   }
   if (permissions.has('dashboard.leadership')) {
     return <Navigate to="/app" replace />;
+  }
+  if (permissions.has('dashboard.leadership.view') || permissions.has('marks.approve')) {
+    return <Navigate to="/app/headteacher" replace />;
+  }
+  if (
+    permissions.has('marks.enter') ||
+    permissions.has('students.view.assigned') ||
+    permissions.has('attendance.take')
+  ) {
+    return <Navigate to="/app/teacher" replace />;
   }
   return <RoleHomeRedirect />;
 }

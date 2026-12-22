@@ -7,11 +7,13 @@ import {
   adminPeopleFeed,
   adminSettingsFeed,
   adminStudentsFeed,
+  adminWorkspaceExtras,
   type AdminFeedRow,
 } from '@edutrack/api-client';
 import { useActiveSchool } from '../../../lib/active-school';
 import type {
   AbsenceFollowUpItem,
+  AccessReviewItem,
   AcademicTerm,
   AcademicYearItem,
   ActiveUserSession,
@@ -26,24 +28,30 @@ import type {
   DataActivityRecord,
   FeeChangeRequest,
   FeeStructureItem,
+  GeneratedLetterItem,
   GradingBand,
   GuardianRecord,
+  HouseGroupItem,
   LinkVerificationItem,
   MarkCorrectionRequest,
   MarksSubmission,
   MessageInboxItem,
   NoticeItem,
   PaymentReceiptViewItem,
+  PromotionBatchRecord,
+  RecordCorrectionItem,
   RemarkTemplate,
   RoleChangeRequest,
   RoleDefinition,
   SchoolClass,
   SchoolSettingsState,
   StaffMember,
+  StatusRequestItem,
   StudentDocument,
   StudentRecord,
   StudentStatus,
   SubjectAssignment,
+  SupportRequestItem,
   TermClosingItem,
   UserAccount,
 } from './schoolData';
@@ -272,7 +280,9 @@ function mapTerm(r: AdminFeedRow): AcademicTerm {
   };
 }
 
-function mapSubject(r: AdminFeedRow): SubjectAssignment & { classId?: string | undefined; subjectId?: string | undefined } {
+function mapSubject(
+  r: AdminFeedRow,
+): SubjectAssignment & { classId?: string | undefined; subjectId?: string | undefined } {
   return {
     id: str(r.id),
     classId: r.classId ? str(r.classId) : undefined,
@@ -346,10 +356,12 @@ function mapMarksSubmission(r: AdminFeedRow): MarksSubmission {
     studentsScored: scored,
     totalStudents: total,
     missingCount: Math.max(0, total - scored - exempt),
-    absentExemptStudents: ((r.absentExemptStudents as AdminFeedRow[] | undefined) ?? []).map((a) => ({
-      studentName: str(a.studentName),
-      state: str(a.state) === 'Absent' ? ('Absent' as const) : ('Exempt' as const),
-    })),
+    absentExemptStudents: ((r.absentExemptStudents as AdminFeedRow[] | undefined) ?? []).map(
+      (a) => ({
+        studentName: str(a.studentName),
+        state: str(a.state) === 'Absent' ? ('Absent' as const) : ('Exempt' as const),
+      }),
+    ),
     averageScore: num(r.averageScore),
     lastTermAvg: num(r.lastTermAvg),
     outliers: ((r.outliers as string[] | undefined) ?? []).map(String),
@@ -606,14 +618,24 @@ function mapApprovalThreshold(r: AdminFeedRow, i: number): ApprovalThresholdItem
     label: str(r.label),
     currentValue: str(r.currentValue ?? r.current_value),
     ownerOnly: r.ownerOnly == null ? true : Boolean(r.ownerOnly),
-    pendingRequest: r.pendingRequest || r.pending_request ? str(r.pendingRequest ?? r.pending_request) : undefined,
+    pendingRequest:
+      r.pendingRequest || r.pending_request
+        ? str(r.pendingRequest ?? r.pending_request)
+        : undefined,
   };
 }
 
 function mapSettings(r: AdminSettingsFeedRow): SchoolSettingsState {
   const s = r;
   const arr = (v: unknown): string[] =>
-    Array.isArray(v) ? v.map(String) : typeof v === 'string' && v ? v.split(',').map((x) => x.trim()).filter(Boolean) : [];
+    Array.isArray(v)
+      ? v.map(String)
+      : typeof v === 'string' && v
+        ? v
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean)
+        : [];
   return {
     schoolName: str(s.schoolName, 'School'),
     motto: str(s.motto),
@@ -626,10 +648,17 @@ function mapSettings(r: AdminSettingsFeedRow): SchoolSettingsState {
     signatureUploadedName: str(s.signatureUploadedName),
     admissionFormat: str(s.admissionFormat, 'ADM-{YEAR}-{SEQ}'),
     nextAdmissionSeq: num(s.nextAdmissionSeq, 1),
-    roundingRule: str(s.roundingRule, 'Truncated to 2 decimals') as SchoolSettingsState['roundingRule'],
-    positionRule: str(s.positionRule, 'Standard Competition (1,2,2,4)') as SchoolSettingsState['positionRule'],
+    roundingRule: str(
+      s.roundingRule,
+      'Truncated to 2 decimals',
+    ) as SchoolSettingsState['roundingRule'],
+    positionRule: str(
+      s.positionRule,
+      'Standard Competition (1,2,2,4)',
+    ) as SchoolSettingsState['positionRule'],
     passMarkPercent: num(s.passMarkPercent, 50),
-    registerMode: str(s.registerMode) === 'Per-Period Register' ? 'Per-Period Register' : 'Daily Register',
+    registerMode:
+      str(s.registerMode) === 'Per-Period Register' ? 'Per-Period Register' : 'Daily Register',
     lateCutoff: str(s.lateCutoff, '08:30'),
     correctionWindowMins: num(s.correctionWindowMins, 30),
     absenceReasons: arr(s.absenceReasons),
@@ -641,10 +670,14 @@ function mapSettings(r: AdminSettingsFeedRow): SchoolSettingsState {
     smsMonthlyLimit: num(s.smsMonthlyLimit),
     smsUsedThisMonth: num(s.smsUsedThisMonth),
     bulkSmsSecondApprovalThreshold: num(s.bulkSmsSecondApprovalThreshold, 200),
-    whoMaySendBulk: str(s.whoMaySendBulk) === 'Headteacher Only' ? 'Headteacher Only' : 'Headteacher & Front Office',
-    linkRequestRule: str(s.linkRequestRule) === 'Admin Verification Required'
-      ? 'Admin Verification Required'
-      : 'Strict DOB + Phone Match & Manual Approval',
+    whoMaySendBulk:
+      str(s.whoMaySendBulk) === 'Headteacher Only'
+        ? 'Headteacher Only'
+        : 'Headteacher & Front Office',
+    linkRequestRule:
+      str(s.linkRequestRule) === 'Admin Verification Required'
+        ? 'Admin Verification Required'
+        : 'Strict DOB + Phone Match & Manual Approval',
     parentSeesPositions: s.parentSeesPositions == null ? true : Boolean(s.parentSeesPositions),
     parentSeesBalances: s.parentSeesBalances == null ? true : Boolean(s.parentSeesBalances),
     parentSeesAttendance: s.parentSeesAttendance == null ? true : Boolean(s.parentSeesAttendance),
@@ -738,7 +771,10 @@ export interface AdminData {
   collectors: CollectorAuthorization[];
   academicYears: AcademicYearItem[];
   terms: AcademicTerm[];
-  subjects: (SubjectAssignment & { classId?: string | undefined; subjectId?: string | undefined })[];
+  subjects: (SubjectAssignment & {
+    classId?: string | undefined;
+    subjectId?: string | undefined;
+  })[];
   assessments: AssessmentTypeItem[];
   gradingBands: GradingBand[];
   remarkTemplates: RemarkTemplate[];
@@ -768,6 +804,13 @@ export interface AdminData {
   trendData: Record<'1W' | '1M' | 'Term', AttendanceTrendPoint[]>;
   currentTerm: AcademicTerm | undefined;
   currentYearId: string | undefined;
+  statusRequests: StatusRequestItem[];
+  promotionBatches: PromotionBatchRecord[];
+  recordCorrections: RecordCorrectionItem[];
+  housesGroups: HouseGroupItem[];
+  generatedLetters: GeneratedLetterItem[];
+  accessReviews: AccessReviewItem[];
+  supportRequests: SupportRequestItem[];
 }
 
 export function useAdminData() {
@@ -803,6 +846,11 @@ export function useAdminData() {
     queryFn: () => adminAttendanceTrend(schoolId!, 60),
     enabled: !!schoolId,
   });
+  const extrasQ = useQuery({
+    queryKey: ['admin', 'extras', schoolId],
+    queryFn: () => adminWorkspaceExtras(schoolId!),
+    enabled: !!schoolId,
+  });
 
   const data = useMemo<AdminData | null>(() => {
     if (!studentsQ.data || !academicsQ.data || !peopleQ.data || !commsQ.data || !settingsQ.data) {
@@ -813,6 +861,7 @@ export function useAdminData() {
     const pf = peopleQ.data;
     const cf = commsQ.data;
     const settingsRow = settingsQ.data as AdminSettingsFeedRow;
+    const extras = extrasQ.data;
 
     const gradingBands = (af.grading_bands ?? []).map(mapGradingBand);
     const terms = (af.terms ?? []).map(mapTerm);
@@ -820,7 +869,11 @@ export function useAdminData() {
     const currentTerm = terms.find((t) => t.isCurrent) ?? terms[0];
     const currentYearId = academicYears.find((y) => y.isCurrent)?.id;
 
-    const trendRows = (trendQ.data ?? []) as { day: string; attendance_pct: unknown; marks_pct: unknown }[];
+    const trendRows = (trendQ.data ?? []) as {
+      day: string;
+      attendance_pct: unknown;
+      marks_pct: unknown;
+    }[];
 
     return {
       students: (sf.students ?? []).map(mapStudent),
@@ -871,24 +924,53 @@ export function useAdminData() {
         .filter((r) => {
           if (str(r.status) !== 'Confirmed') return false;
           const d = r.date ? new Date(String(r.date)) : null;
-          return d != null && !Number.isNaN(d.getTime()) && d.toDateString() === new Date().toDateString();
+          return (
+            d != null &&
+            !Number.isNaN(d.getTime()) &&
+            d.toDateString() === new Date().toDateString()
+          );
         })
         .reduce((acc, r) => acc + num(r.amount), 0),
       dataHistory: (cf.data_history ?? []).map(mapDataHistory),
       feeStructures: (cf.fee_structures ?? []).map(mapFeeStructure),
       settings: mapSettings(settingsRow),
-      approvalThresholds: ((settingsRow.approvalThresholds as AdminFeedRow[] | undefined) ?? []).map(
-        mapApprovalThreshold,
-      ),
+      approvalThresholds: (
+        (settingsRow.approvalThresholds as AdminFeedRow[] | undefined) ?? []
+      ).map(mapApprovalThreshold),
       trendData: bucketTrend(trendRows),
       currentTerm,
       currentYearId,
+      statusRequests: extras?.statusRequests ?? [],
+      promotionBatches: extras?.promotionBatches ?? [],
+      recordCorrections: extras?.recordCorrections ?? [],
+      housesGroups: extras?.housesGroups ?? [],
+      generatedLetters: extras?.generatedLetters ?? [],
+      accessReviews: extras?.accessReviews ?? [],
+      supportRequests: extras?.supportRequests ?? [],
     };
-  }, [studentsQ.data, academicsQ.data, peopleQ.data, commsQ.data, settingsQ.data, trendQ.data]);
+  }, [
+    studentsQ.data,
+    academicsQ.data,
+    peopleQ.data,
+    commsQ.data,
+    settingsQ.data,
+    trendQ.data,
+    extrasQ.data,
+  ]);
 
   const isLoading =
-    studentsQ.isLoading || academicsQ.isLoading || peopleQ.isLoading || commsQ.isLoading || settingsQ.isLoading;
-  const isError = studentsQ.isError || academicsQ.isError || peopleQ.isError || commsQ.isError || settingsQ.isError;
+    studentsQ.isLoading ||
+    academicsQ.isLoading ||
+    peopleQ.isLoading ||
+    commsQ.isLoading ||
+    settingsQ.isLoading ||
+    extrasQ.isLoading;
+  const isError =
+    studentsQ.isError ||
+    academicsQ.isError ||
+    peopleQ.isError ||
+    commsQ.isError ||
+    settingsQ.isError;
 
   return { data, isLoading, isError, schoolId };
 }

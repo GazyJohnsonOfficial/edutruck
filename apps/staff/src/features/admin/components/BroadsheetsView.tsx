@@ -121,8 +121,7 @@ export function BroadsheetsView({
   const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
 
   const activeTerm = terms.find((t) => t.id === selectedTermId) ?? terms[0];
-  const isUpcomingEmptyTerm =
-    Boolean(activeTerm) && !activeTerm.isCurrent && !activeTerm.locked;
+  const isUpcomingEmptyTerm = Boolean(activeTerm) && !activeTerm.isCurrent && !activeTerm.locked;
 
   const subjectNames = useMemo(() => {
     const fromProps = subjects.map((s) => s.name);
@@ -140,8 +139,7 @@ export function BroadsheetsView({
 
     const activePool = students.filter(
       (s) =>
-        s.status !== 'Withdrawn' &&
-        (selectedClassId === 'All' || s.classId === selectedClassId)
+        s.status !== 'Withdrawn' && (selectedClassId === 'All' || s.classId === selectedClassId),
     );
 
     const computed = activePool
@@ -153,18 +151,20 @@ export function BroadsheetsView({
         let scoredCount = 0;
 
         subjectNames.forEach((subjName) => {
-          const matchingSub = marksSubmissions.find(
-            (ms) =>
-              ms.subject === subjName &&
-              ms.className === student.className &&
-              ms.scores.some((sc) => sc.studentName.toLowerCase() === fullName.toLowerCase())
-          ) ?? marksSubmissions.find(
-            (ms) =>
-              ms.subject === subjName &&
-              ms.scores.some((sc) => sc.studentName.toLowerCase() === fullName.toLowerCase())
-          );
+          const matchingSub =
+            marksSubmissions.find(
+              (ms) =>
+                ms.subject === subjName &&
+                ms.className === student.className &&
+                ms.scores.some((sc) => sc.studentName.toLowerCase() === fullName.toLowerCase()),
+            ) ??
+            marksSubmissions.find(
+              (ms) =>
+                ms.subject === subjName &&
+                ms.scores.some((sc) => sc.studentName.toLowerCase() === fullName.toLowerCase()),
+            );
           const explicitScore = matchingSub?.scores.find(
-            (sc) => sc.studentName.toLowerCase() === fullName.toLowerCase()
+            (sc) => sc.studentName.toLowerCase() === fullName.toLowerCase(),
           );
 
           if (!explicitScore) return;
@@ -233,7 +233,7 @@ export function BroadsheetsView({
         !q ||
         r.fullName.toLowerCase().includes(q) ||
         r.student.admissionNo.toLowerCase().includes(q) ||
-        r.student.className.toLowerCase().includes(q)
+        r.student.className.toLowerCase().includes(q),
     );
 
     return [...filtered].sort((a, b) => {
@@ -294,7 +294,7 @@ export function BroadsheetsView({
         !q ||
         r.fullName.toLowerCase().includes(q) ||
         r.student.admissionNo.toLowerCase().includes(q) ||
-        r.student.className.toLowerCase().includes(q)
+        r.student.className.toLowerCase().includes(q),
     );
 
     return [...filtered].sort((a, b) => {
@@ -341,15 +341,15 @@ export function BroadsheetsView({
         (m) =>
           m.subject === selectedSubject &&
           (selectedClassId === 'All' ||
-            classes.find((c) => c.id === selectedClassId)?.name === m.className)
+            classes.find((c) => c.id === selectedClassId)?.name === m.className),
       ),
-    [marksSubmissions, selectedSubject, selectedClassId, classes]
+    [marksSubmissions, selectedSubject, selectedClassId, classes],
   );
 
   const selectedClassName =
     selectedClassId === 'All'
       ? 'All Classes'
-      : classes.find((c) => c.id === selectedClassId)?.name ?? 'Selected Class';
+      : (classes.find((c) => c.id === selectedClassId)?.name ?? 'Selected Class');
 
   const overallSubjectMean = useMemo(() => {
     if (subjectBroadsheetRows.length === 0) return 0;
@@ -374,10 +374,7 @@ export function BroadsheetsView({
     }
 
     const escHtml = (val: string | number) =>
-      String(val)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+      String(val).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
     let tableHtml = '';
 
@@ -401,14 +398,12 @@ export function BroadsheetsView({
             <td>${escHtml(r.student.admissionNo)}</td>
             <td>${escHtml(r.fullName)}</td>
             <td>${escHtml(r.student.className)}</td>
-            ${subjectNames
-              .map((s) => `<td>${r.scoresBySubject[s]?.total ?? 0}</td>`)
-              .join('')}
+            ${subjectNames.map((s) => `<td>${r.scoresBySubject[s]?.total ?? 0}</td>`).join('')}
             <td><b>${r.totalScore}</b></td>
             <td><b>${r.average}%</b></td>
             <td>${escHtml(r.overallGrade)}</td>
             <td>${escHtml(r.overallRemark)}</td>
-          </tr>`
+          </tr>`,
         )
         .join('');
 
@@ -462,7 +457,7 @@ export function BroadsheetsView({
             <td><b>${r.total}</b></td>
             <td>${escHtml(r.grade)}</td>
             <td>${escHtml(r.remark)}</td>
-          </tr>`
+          </tr>`,
         )
         .join('');
 
@@ -491,7 +486,9 @@ export function BroadsheetsView({
     a.href = url;
     const slugClass = selectedClassName.toLowerCase().replace(/\s+/g, '-');
     const slugMode =
-      mode === 'class' ? 'class-broadsheet' : `${selectedSubject.toLowerCase().replace(/\s+/g, '-')}-broadsheet`;
+      mode === 'class'
+        ? 'class-broadsheet'
+        : `${selectedSubject.toLowerCase().replace(/\s+/g, '-')}-broadsheet`;
     a.download = `edutrack-${slugMode}-${slugClass}.xls`;
     document.body.appendChild(a);
     a.click();
@@ -536,11 +533,12 @@ export function BroadsheetsView({
           r.average,
           esc(r.overallGrade),
           esc(r.overallRemark),
-        ].join(',')
+        ].join(','),
       );
       csv = [header, ...lines].join('\n');
     } else {
-      const header = 'Position,AdmissionNo,Student,Class,ClassWork(20),Test(30),Exam(50),Total(100),Grade,Remark';
+      const header =
+        'Position,AdmissionNo,Student,Class,ClassWork(20),Test(30),Exam(50),Total(100),Grade,Remark';
       const lines = subjectBroadsheetRows.map((r) =>
         [
           esc(r.positionLabel),
@@ -553,7 +551,7 @@ export function BroadsheetsView({
           r.total,
           esc(r.grade),
           esc(r.remark),
-        ].join(',')
+        ].join(','),
       );
       csv = [header, ...lines].join('\n');
     }
@@ -602,7 +600,7 @@ export function BroadsheetsView({
               <h2 className="text-[17px] font-semibold text-[#111827]">
                 Class &amp; Subject Broadsheets
               </h2>
-              <p className="text-[12px] text-[#6B7280] mt-0.5">
+              <p className="text-[13px] text-[#6B7280] mt-0.5">
                 {activeTerm?.year} · {activeTerm?.name} · {selectedClassName}
                 {activeTerm?.locked ? ' (Locked Archive)' : ''}
               </p>
@@ -615,7 +613,7 @@ export function BroadsheetsView({
                   setMode('class');
                   setSubjectSortCol(null);
                 }}
-                className={`px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-full text-[13px] font-medium transition-colors cursor-pointer ${
                   mode === 'class'
                     ? 'bg-[#0D0C22] text-white'
                     : 'text-[#4B5563] hover:text-[#111827]'
@@ -629,7 +627,7 @@ export function BroadsheetsView({
                   setMode('subject');
                   setSubjectSortCol(null);
                 }}
-                className={`px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-full text-[13px] font-medium transition-colors cursor-pointer ${
                   mode === 'subject'
                     ? 'bg-[#0D0C22] text-white'
                     : 'text-[#4B5563] hover:text-[#111827]'
@@ -645,7 +643,7 @@ export function BroadsheetsView({
             <button
               type="button"
               onClick={() => setPrintPreviewOpen(true)}
-              className="px-3.5 py-2 rounded-full bg-[#F4F5F8] hover:bg-[#EAECEF] text-[#111827] text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-3.5 py-2 rounded-full bg-[#F4F5F8] hover:bg-[#EAECEF] text-[#111827] text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               Printer-Friendly Sheet
@@ -653,7 +651,7 @@ export function BroadsheetsView({
             <button
               type="button"
               onClick={handleExportCsv}
-              className="px-3.5 py-2 rounded-full bg-[#F4F5F8] hover:bg-[#EAECEF] text-[#111827] text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-3.5 py-2 rounded-full bg-[#F4F5F8] hover:bg-[#EAECEF] text-[#111827] text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               CSV
@@ -661,7 +659,7 @@ export function BroadsheetsView({
             <button
               type="button"
               onClick={handleExportExcel}
-              className="px-4 py-2 rounded-full bg-[#0D0C22] hover:bg-[#1E1C3A] text-white text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-4 py-2 rounded-full bg-[#0D0C22] hover:bg-[#1E1C3A] text-white text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
               Export to Excel
@@ -674,16 +672,17 @@ export function BroadsheetsView({
           {/* Term Filter */}
           <div className="flex items-center gap-1.5 bg-[#F4F5F8] px-3 py-1.5 rounded-full">
             <Filter className="w-3.5 h-3.5 text-[#6B7280]" />
-            <span className="text-[11.5px] text-[#6B7280] font-medium">Term:</span>
+            <span className="text-xs text-[#6B7280] font-medium">Term:</span>
             <select
               aria-label="Filter by term"
               value={selectedTermId}
               onChange={(e) => setSelectedTermId(e.target.value)}
-              className="bg-transparent text-[12.5px] font-medium text-[#111827] focus:outline-none cursor-pointer"
+              className="bg-transparent text-sm font-medium text-[#111827] focus:outline-none cursor-pointer"
             >
               {terms.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.year} · {t.name} {t.isCurrent ? '(Current)' : t.locked ? '(Locked)' : '(Upcoming)'}
+                  {t.year} · {t.name}{' '}
+                  {t.isCurrent ? '(Current)' : t.locked ? '(Locked)' : '(Upcoming)'}
                 </option>
               ))}
             </select>
@@ -691,12 +690,12 @@ export function BroadsheetsView({
 
           {/* Class Filter */}
           <div className="flex items-center gap-1.5 bg-[#F4F5F8] px-3 py-1.5 rounded-full">
-            <span className="text-[11.5px] text-[#6B7280] font-medium">Class:</span>
+            <span className="text-xs text-[#6B7280] font-medium">Class:</span>
             <select
               aria-label="Filter by class"
               value={selectedClassId}
               onChange={(e) => setSelectedClassId(e.target.value)}
-              className="bg-transparent text-[12.5px] font-medium text-[#111827] focus:outline-none cursor-pointer"
+              className="bg-transparent text-sm font-medium text-[#111827] focus:outline-none cursor-pointer"
             >
               <option value="All">All Classes</option>
               {classes.map((c) => (
@@ -710,12 +709,12 @@ export function BroadsheetsView({
           {/* Subject Filter (shown in Subject Breakdown mode) */}
           {mode === 'subject' && (
             <div className="flex items-center gap-1.5 bg-[#F1EFFD] px-3 py-1.5 rounded-full">
-              <span className="text-[11.5px] text-[#5B3DF5] font-medium">Subject:</span>
+              <span className="text-xs text-[#5B3DF5] font-medium">Subject:</span>
               <select
                 aria-label="Select subject"
                 value={selectedSubject}
                 onChange={(e) => setSelectedSubject(e.target.value)}
-                className="bg-transparent text-[12.5px] font-semibold text-[#5B3DF5] focus:outline-none cursor-pointer"
+                className="bg-transparent text-sm font-semibold text-[#5B3DF5] focus:outline-none cursor-pointer"
               >
                 {subjectNames.map((subj) => (
                   <option key={subj} value={subj}>
@@ -729,7 +728,7 @@ export function BroadsheetsView({
           {/* Sort by Position / Name / Score */}
           <div className="flex items-center gap-1.5 bg-[#F4F5F8] px-3 py-1.5 rounded-full">
             <ArrowDownUp className="w-3.5 h-3.5 text-[#6B7280]" />
-            <span className="text-[11.5px] text-[#6B7280] font-medium">Sort:</span>
+            <span className="text-xs text-[#6B7280] font-medium">Sort:</span>
             <select
               aria-label="Sort broadsheet"
               value={subjectSortCol ? 'custom-subject' : sortBy}
@@ -737,15 +736,13 @@ export function BroadsheetsView({
                 setSubjectSortCol(null);
                 setSortBy(e.target.value as SortKey);
               }}
-              className="bg-transparent text-[12.5px] font-medium text-[#111827] focus:outline-none cursor-pointer"
+              className="bg-transparent text-sm font-medium text-[#111827] focus:outline-none cursor-pointer"
             >
               <option value="pos-asc">Position (1st → Last)</option>
               <option value="pos-desc">Position (Last → 1st)</option>
               <option value="score-desc">Score / Average (High → Low)</option>
               <option value="name-asc">Student Name (A → Z)</option>
-              {subjectSortCol && (
-                <option value="custom-subject">Sorted by {subjectSortCol}</option>
-              )}
+              {subjectSortCol && <option value="custom-subject">Sorted by {subjectSortCol}</option>}
             </select>
           </div>
 
@@ -757,7 +754,7 @@ export function BroadsheetsView({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search student or Adm #..."
-              className="w-full pl-8 pr-3 py-1.5 rounded-full bg-[#F4F5F8] text-[12.5px] text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]"
+              className="w-full pl-8 pr-3 py-1.5 rounded-full bg-[#F4F5F8] text-sm text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]"
             />
           </div>
 
@@ -765,10 +762,8 @@ export function BroadsheetsView({
           <button
             type="button"
             onClick={() => setHighlightExtremes((v) => !v)}
-            className={`px-3 py-1.5 rounded-full text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
-              highlightExtremes
-                ? 'bg-[#F1EFFD] text-[#5B3DF5]'
-                : 'bg-[#F4F5F8] text-[#6B7280]'
+            className={`px-3 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
+              highlightExtremes ? 'bg-[#F1EFFD] text-[#5B3DF5]' : 'bg-[#F4F5F8] text-[#6B7280]'
             }`}
           >
             <Sparkles className="w-3 h-3" />
@@ -780,13 +775,13 @@ export function BroadsheetsView({
         {!isUpcomingEmptyTerm && (
           <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="p-3.5 rounded-[16px] bg-[#F4F5F8]">
-              <p className="text-[11px] font-medium text-[#6B7280]">Students Ranked</p>
+              <p className="text-xs font-medium text-[#6B7280]">Students Ranked</p>
               <p className="mt-1 text-[22px] font-semibold text-[#111827] tabular-nums">
                 {mode === 'class' ? classBroadsheetRows.length : subjectBroadsheetRows.length}
               </p>
             </div>
             <div className="p-3.5 rounded-[16px] bg-[#F4F5F8]">
-              <p className="text-[11px] font-medium text-[#6B7280]">
+              <p className="text-xs font-medium text-[#6B7280]">
                 {mode === 'class' ? 'Cohort Mean Average' : `${selectedSubject} Mean`}
               </p>
               <p className="mt-1 text-[22px] font-semibold text-[#111827] tabular-nums">
@@ -794,21 +789,22 @@ export function BroadsheetsView({
               </p>
             </div>
             <div className="p-3.5 rounded-[16px] bg-[#F4F5F8]">
-              <p className="text-[11px] font-medium text-[#6B7280]">Top Performer</p>
+              <p className="text-xs font-medium text-[#6B7280]">Top Performer</p>
               <p className="mt-1 text-[14px] font-semibold text-[#111827] truncate">
                 {mode === 'class'
-                  ? [...baseStudentRows].sort((a, b) => a.positionNum - b.positionNum)[0]?.fullName ?? '—'
-                  : [...subjectBroadsheetRows].sort((a, b) => a.positionNum - b.positionNum)[0]
-                      ?.fullName ?? '—'}
+                  ? ([...baseStudentRows].sort((a, b) => a.positionNum - b.positionNum)[0]
+                      ?.fullName ?? '—')
+                  : ([...subjectBroadsheetRows].sort((a, b) => a.positionNum - b.positionNum)[0]
+                      ?.fullName ?? '—')}
               </p>
-              <p className="text-[11px] text-[#059669] font-medium tabular-nums">
+              <p className="text-xs text-[#059669] font-medium tabular-nums">
                 {mode === 'class'
                   ? `${[...baseStudentRows].sort((a, b) => a.positionNum - b.positionNum)[0]?.average ?? 0}% overall`
                   : `${[...subjectBroadsheetRows].sort((a, b) => a.positionNum - b.positionNum)[0]?.total ?? 0}% in ${selectedSubject}`}
               </p>
             </div>
             <div className="p-3.5 rounded-[16px] bg-[#F4F5F8]">
-              <p className="text-[11px] font-medium text-[#6B7280]">
+              <p className="text-xs font-medium text-[#6B7280]">
                 {mode === 'class' ? 'Distinction Count (≥85%)' : 'Subject Approval Status'}
               </p>
               {mode === 'class' ? (
@@ -818,18 +814,18 @@ export function BroadsheetsView({
               ) : (
                 <div className="mt-1 flex items-center gap-1.5">
                   <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11.5px] font-medium ${
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
                       activeSubjectSubmission?.status === 'Approved'
                         ? 'bg-[#ECFDF5] text-[#059669]'
                         : activeSubjectSubmission?.status === 'Late'
-                        ? 'bg-[#FFF1F2] text-[#E11D48]'
-                        : 'bg-[#EEF2FF] text-[#4F46E5]'
+                          ? 'bg-[#FFF1F2] text-[#E11D48]'
+                          : 'bg-[#EEF2FF] text-[#4F46E5]'
                     }`}
                   >
                     {activeSubjectSubmission?.status ?? 'Synced'}
                   </span>
                   {activeSubjectSubmission && (
-                    <span className="text-[11.5px] text-[#6B7280] truncate">
+                    <span className="text-xs text-[#6B7280] truncate">
                       {activeSubjectSubmission.teacher}
                     </span>
                   )}
@@ -843,16 +839,17 @@ export function BroadsheetsView({
         {isUpcomingEmptyTerm ? (
           <div className="mt-5 p-8 rounded-[18px] bg-[#F4F5F8] text-center">
             <Award className="w-8 h-8 text-[#6C47FF] mx-auto" />
-            <h3 className="mt-2.5 text-[15px] font-semibold text-[#111827]">
+            <h3 className="mt-2.5 text-base font-semibold text-[#111827]">
               No Marks Entered for {activeTerm?.name}
             </h3>
-            <p className="mt-1 text-[12.5px] text-[#6B7280] max-w-md mx-auto">
-              This academic term begins on {activeTerm?.startDate}. Select the current term or a locked historical term to review broadsheet results.
+            <p className="mt-1 text-sm text-[#6B7280] max-w-md mx-auto">
+              This academic term begins on {activeTerm?.startDate}. Select the current term or a
+              locked historical term to review broadsheet results.
             </p>
             <button
               type="button"
               onClick={() => setSelectedTermId(defaultTermId)}
-              className="mt-4 px-4 py-2 rounded-full bg-[#0D0C22] text-white text-[12px] font-medium cursor-pointer"
+              className="mt-4 px-4 py-2 rounded-full bg-[#0D0C22] text-white text-[13px] font-medium cursor-pointer"
             >
               Switch to Current Term
             </button>
@@ -860,7 +857,7 @@ export function BroadsheetsView({
         ) : mode === 'class' ? (
           /* CLASS MULTI-SUBJECT BROADSHEET MATRIX */
           <div className="mt-4 overflow-x-auto border border-[#ECEEF2] rounded-[18px]">
-            <table className="w-full text-left border-collapse text-[12.5px]">
+            <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-[#F4F5F8] text-[#4B5563] font-medium">
                   <th className="py-3 px-3 whitespace-nowrap">Pos</th>
@@ -870,9 +867,7 @@ export function BroadsheetsView({
                     <th key={subj} className="py-3 px-3 text-center whitespace-nowrap">
                       <button
                         type="button"
-                        onClick={() =>
-                          setSubjectSortCol((prev) => (prev === subj ? null : subj))
-                        }
+                        onClick={() => setSubjectSortCol((prev) => (prev === subj ? null : subj))}
                         title={`Sort by ${subj}`}
                         className={`inline-flex items-center gap-1 cursor-pointer hover:text-[#111827] ${
                           subjectSortCol === subj ? 'text-[#5B3DF5] font-semibold' : ''
@@ -892,7 +887,10 @@ export function BroadsheetsView({
               <tbody className="divide-y divide-[#F3F4F6]">
                 {classBroadsheetRows.length === 0 ? (
                   <tr>
-                    <td colSpan={subjectNames.length + 7} className="py-8 text-center text-[#6B7280]">
+                    <td
+                      colSpan={subjectNames.length + 7}
+                      className="py-8 text-center text-[#6B7280]"
+                    >
                       No scored students match the selected class or search filter.
                     </td>
                   </tr>
@@ -904,7 +902,7 @@ export function BroadsheetsView({
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap">
                         <p className="font-semibold text-[#111827]">{row.fullName}</p>
-                        <p className="text-[11px] text-[#6B7280] tabular-nums">
+                        <p className="text-xs text-[#6B7280] tabular-nums">
                           {row.student.admissionNo}
                         </p>
                       </td>
@@ -928,7 +926,7 @@ export function BroadsheetsView({
                                 {renderScoreBadge(cell.total)}
                               </button>
                             ) : (
-                              <span className="text-[#9CA3AF] text-[12px]">—</span>
+                              <span className="text-[#9CA3AF] text-[13px]">—</span>
                             )}
                           </td>
                         );
@@ -941,18 +939,18 @@ export function BroadsheetsView({
                       </td>
                       <td className="py-3 px-3 text-center">
                         <span
-                          className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                          className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                             row.overallGrade === 'A'
                               ? 'bg-[#ECFDF5] text-[#059669]'
                               : row.overallGrade === 'F'
-                              ? 'bg-[#FFF1F2] text-[#E11D48]'
-                              : 'bg-[#F4F5F8] text-[#111827]'
+                                ? 'bg-[#FFF1F2] text-[#E11D48]'
+                                : 'bg-[#F4F5F8] text-[#111827]'
                           }`}
                         >
                           {row.overallGrade}
                         </span>
                       </td>
-                      <td className="py-3 px-3 text-[12px] text-[#4B5563] whitespace-nowrap">
+                      <td className="py-3 px-3 text-[13px] text-[#4B5563] whitespace-nowrap">
                         {row.overallRemark}
                       </td>
                     </tr>
@@ -960,7 +958,7 @@ export function BroadsheetsView({
                 )}
               </tbody>
               {classBroadsheetRows.length > 0 && (
-                <tfoot className="bg-[#FAFBFD] border-t-2 border-[#E8EAF0] text-[12px]">
+                <tfoot className="bg-[#FAFBFD] border-t-2 border-[#E8EAF0] text-[13px]">
                   <tr>
                     <td colSpan={3} className="py-2.5 px-3 font-semibold text-[#111827]">
                       Subject Mean Average
@@ -993,7 +991,7 @@ export function BroadsheetsView({
                         {subjectStats[subj]?.passRate ?? 0}%
                       </td>
                     ))}
-                    <td colSpan={4} className="py-2 px-3 text-[#6B7280] text-[11px]">
+                    <td colSpan={4} className="py-2 px-3 text-[#6B7280] text-xs">
                       Click any subject score cell to open full assessment breakdown
                     </td>
                   </tr>
@@ -1004,7 +1002,7 @@ export function BroadsheetsView({
         ) : (
           /* SUBJECT ASSESSMENT BREAKDOWN BROADSHEET */
           <div className="mt-4 overflow-x-auto border border-[#ECEEF2] rounded-[18px]">
-            <table className="w-full text-left border-collapse text-[12.5px]">
+            <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-[#F4F5F8] text-[#4B5563] font-medium">
                   <th className="py-3 px-3 whitespace-nowrap">Subject Pos</th>
@@ -1063,20 +1061,18 @@ export function BroadsheetsView({
                         </td>
                         <td className="py-3 px-3 text-center">
                           <span
-                            className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                            className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                               r.grade === 'A'
                                 ? 'bg-[#ECFDF5] text-[#059669]'
                                 : r.grade === 'F'
-                                ? 'bg-[#FFF1F2] text-[#E11D48]'
-                                : 'bg-[#F4F5F8] text-[#111827]'
+                                  ? 'bg-[#FFF1F2] text-[#E11D48]'
+                                  : 'bg-[#F4F5F8] text-[#111827]'
                             }`}
                           >
                             {r.grade}
                           </span>
                         </td>
-                        <td className="py-3 px-3 text-[#4B5563] whitespace-nowrap">
-                          {r.remark}
-                        </td>
+                        <td className="py-3 px-3 text-[#4B5563] whitespace-nowrap">{r.remark}</td>
                       </tr>
                     );
                   })
@@ -1100,7 +1096,7 @@ export function BroadsheetsView({
             <div className="px-6 py-4 bg-[#F4F5F8] border-b border-[#E8EAF0] flex flex-wrap items-center justify-between gap-3 print:hidden">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-[#059669]" />
-                <span className="text-[13px] font-semibold text-[#111827]">
+                <span className="text-sm font-semibold text-[#111827]">
                   Printer-Friendly Broadsheet Layout (Landscape A4 Ready)
                 </span>
               </div>
@@ -1108,7 +1104,7 @@ export function BroadsheetsView({
                 <button
                   type="button"
                   onClick={handleExportExcel}
-                  className="px-3.5 py-1.5 rounded-full bg-white border border-[#E2E4EC] text-[12px] font-medium text-[#111827] inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-full bg-white border border-[#E2E4EC] text-[13px] font-medium text-[#111827] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
                   Excel (.xls)
@@ -1119,7 +1115,7 @@ export function BroadsheetsView({
                     window.print();
                     onToast('Opened system print / Save as PDF dialog');
                   }}
-                  className="px-4 py-1.5 rounded-full bg-[#0D0C22] text-white text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-1.5 rounded-full bg-[#0D0C22] text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   Print / Save as PDF
@@ -1136,17 +1132,23 @@ export function BroadsheetsView({
             </div>
 
             {/* Printable Sheet Surface */}
-            <div id="broadsheet-print-sheet" className="p-6 sm:p-8 space-y-5 bg-white text-[#111827]">
+            <div
+              id="broadsheet-print-sheet"
+              className="p-6 sm:p-8 space-y-5 bg-white text-[#111827]"
+            >
               <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b-2 border-[#111827]">
                 <div>
                   <h3 className="text-[20px] font-bold tracking-tight">
                     {(schoolName ?? 'School').toUpperCase()}
                   </h3>
-                  <p className="text-[12.5px] text-[#4B5563] mt-0.5">
-                    Official {mode === 'class' ? 'Class Master Broadsheet' : `Subject Broadsheet — ${selectedSubject}`}
+                  <p className="text-sm text-[#4B5563] mt-0.5">
+                    Official{' '}
+                    {mode === 'class'
+                      ? 'Class Master Broadsheet'
+                      : `Subject Broadsheet — ${selectedSubject}`}
                   </p>
                 </div>
-                <div className="text-right text-[12px] space-y-0.5 tabular-nums">
+                <div className="text-right text-[13px] space-y-0.5 tabular-nums">
                   <p>
                     <strong>Academic Term:</strong> {activeTerm?.year} · {activeTerm?.name}
                   </p>
@@ -1160,7 +1162,7 @@ export function BroadsheetsView({
               </div>
 
               {mode === 'class' ? (
-                <table className="w-full text-left border-collapse text-[11.5px] border border-[#D1D5DB]">
+                <table className="w-full text-left border-collapse text-xs border border-[#D1D5DB]">
                   <thead>
                     <tr className="bg-[#F3F4F6] text-[#111827] font-semibold">
                       <th className="py-2 px-2.5 border border-[#D1D5DB]">Pos</th>
@@ -1193,7 +1195,10 @@ export function BroadsheetsView({
                           {row.student.className}
                         </td>
                         {subjectNames.map((s) => (
-                          <td key={s} className="py-1.5 px-2 text-center border border-[#D1D5DB] tabular-nums">
+                          <td
+                            key={s}
+                            className="py-1.5 px-2 text-center border border-[#D1D5DB] tabular-nums"
+                          >
                             {row.scoresBySubject[s]?.total ?? 0}
                           </td>
                         ))}
@@ -1211,7 +1216,7 @@ export function BroadsheetsView({
                   </tbody>
                 </table>
               ) : (
-                <table className="w-full text-left border-collapse text-[11.5px] border border-[#D1D5DB]">
+                <table className="w-full text-left border-collapse text-xs border border-[#D1D5DB]">
                   <thead>
                     <tr className="bg-[#F3F4F6] text-[#111827] font-semibold">
                       <th className="py-2 px-2.5 border border-[#D1D5DB]">Pos</th>
@@ -1264,7 +1269,7 @@ export function BroadsheetsView({
               )}
 
               {/* Official Sign-Off Footer */}
-              <div className="pt-6 grid grid-cols-3 gap-6 text-[11.5px] text-[#4B5563]">
+              <div className="pt-6 grid grid-cols-3 gap-6 text-xs text-[#4B5563]">
                 <div className="pt-6 border-t border-[#9CA3AF]">
                   <p className="font-semibold text-[#111827]">Academic Coordinator</p>
                   <p>Verified &amp; Collated</p>

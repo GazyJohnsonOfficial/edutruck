@@ -1,9 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type {
-  ClipboardEvent,
-  FormEvent,
-  KeyboardEvent,
-} from 'react';
+import type { ClipboardEvent, FormEvent, KeyboardEvent } from 'react';
 import { ArrowLeft, Check, Eye, EyeOff, X } from 'lucide-react';
 import {
   fetchSchoolLoginBranding,
@@ -11,10 +7,7 @@ import {
   type SchoolLoginBranding,
 } from '@edutrack/api-client';
 import { useNavigate } from 'react-router';
-import {
-  CAMPUS_SLIDES,
-  TestimonialCarousel,
-} from './testimonial-carousel';
+import { CAMPUS_SLIDES, TestimonialCarousel } from './testimonial-carousel';
 import '../login.css';
 
 type AuthStep = 'account' | 'password' | 'code';
@@ -72,25 +65,14 @@ export function LoginPage() {
   const [slideIndex, setSlideIndex] = useState(0);
   const [isCarouselPaused, setIsCarouselPaused] = useState(false);
 
-  const [initialRemembered] = useState<RememberedDeviceState>(() =>
-    loadRememberedDevice()
-  );
-  const [rememberDevice, setRememberDevice] = useState<boolean>(
-    initialRemembered.rememberDevice
-  );
+  const [initialRemembered] = useState<RememberedDeviceState>(() => loadRememberedDevice());
+  const [rememberDevice, setRememberDevice] = useState<boolean>(initialRemembered.rememberDevice);
   const [name, setName] = useState<string>(initialRemembered.name);
   const [email, setEmail] = useState<string>(initialRemembered.email);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  const [otpDigits, setOtpDigits] = useState<string[]>([
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-  ]);
+  const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
   const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
   const [mfaChallengeId, setMfaChallengeId] = useState<string | null>(null);
@@ -144,7 +126,7 @@ export function LoginPage() {
             expiresAt: Date.now() + REMEMBER_DURATION_MS,
             name,
             email,
-          })
+          }),
         );
       } else {
         window.localStorage.removeItem(REMEMBER_DEVICE_KEY);
@@ -191,10 +173,7 @@ export function LoginPage() {
     return () => window.clearInterval(timer);
   }, [isCarouselPaused, legalDoc, showForgotPassword, slideIndex]);
 
-  const triggerFieldError = (
-    field: Exclude<ValidationField, null>,
-    message: string
-  ) => {
+  const triggerFieldError = (field: Exclude<ValidationField, null>, message: string) => {
     setInvalidField(field);
     setFeedback({ type: 'error', message });
 
@@ -211,9 +190,7 @@ export function LoginPage() {
   };
 
   const handlePrevSlide = () => {
-    setSlideIndex(
-      (prev) => (prev - 1 + CAMPUS_SLIDES.length) % CAMPUS_SLIDES.length
-    );
+    setSlideIndex((prev) => (prev - 1 + CAMPUS_SLIDES.length) % CAMPUS_SLIDES.length);
   };
 
   const handleNextSlide = () => {
@@ -228,8 +205,9 @@ export function LoginPage() {
       const { data: factors } = await supabase.auth.mfa.listFactors();
       const totp = factors?.totp?.[0];
       if (totp) {
-        const { data: challenge, error: challengeError } =
-          await supabase.auth.mfa.challenge({ factorId: totp.id });
+        const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({
+          factorId: totp.id,
+        });
         if (!challengeError && challenge) {
           setMfaFactorId(totp.id);
           setMfaChallengeId(challenge.id);
@@ -260,26 +238,22 @@ export function LoginPage() {
     setSocialBusy(provider);
     const providerName = provider === 'google' ? 'Google' : 'Apple';
     try {
-      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as
-        | string
-        | undefined;
-      const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY as
-        | string
-        | undefined;
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+      const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
       if (supabaseUrl && supabaseKey) {
         const settingsRes = await fetch(`${supabaseUrl}/auth/v1/settings`, {
           headers: { apikey: supabaseKey },
         });
-      const settings = (await settingsRes.json().catch(() => ({}))) as {
-        external?: Record<string, boolean>;
-      };
-      if (settings.external?.[provider] !== true) {
-        setFeedback({
-          type: 'error',
-          message: `${providerName} sign-in is not enabled for this workspace. Use your school email instead.`,
-        });
-        return;
-      }
+        const settings = (await settingsRes.json().catch(() => ({}))) as {
+          external?: Record<string, boolean>;
+        };
+        if (settings.external?.[provider] !== true) {
+          setFeedback({
+            type: 'error',
+            message: `${providerName} sign-in is not enabled for this workspace. Use your school email instead.`,
+          });
+          return;
+        }
       }
       const supabase = getSupabase();
       const { error } = await supabase.auth.signInWithOAuth({
@@ -309,15 +283,8 @@ export function LoginPage() {
     setInvalidField(null);
 
     const trimmedEmail = email.trim();
-    if (
-      !trimmedEmail ||
-      !trimmedEmail.includes('@') ||
-      !trimmedEmail.includes('.')
-    ) {
-      triggerFieldError(
-        'email',
-        'Please enter a valid school email address.'
-      );
+    if (!trimmedEmail || !trimmedEmail.includes('@') || !trimmedEmail.includes('.')) {
+      triggerFieldError('email', 'Please enter a valid school email address.');
       return;
     }
 
@@ -365,10 +332,7 @@ export function LoginPage() {
     setInvalidField(null);
 
     if (otpDigits.some((digit) => digit.trim() === '')) {
-      triggerFieldError(
-        'code',
-        'Please enter the complete 6-digit verification code.'
-      );
+      triggerFieldError('code', 'Please enter the complete 6-digit verification code.');
       return;
     }
     if (!mfaFactorId) {
@@ -381,8 +345,9 @@ export function LoginPage() {
       const supabase = getSupabase();
       let challengeId = mfaChallengeId;
       if (!challengeId) {
-        const { data: challenge, error: challengeError } =
-          await supabase.auth.mfa.challenge({ factorId: mfaFactorId });
+        const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({
+          factorId: mfaFactorId,
+        });
         if (challengeError || !challenge) {
           setBusy(false);
           triggerFieldError('code', 'Could not start verification. Try again.');
@@ -403,8 +368,7 @@ export function LoginPage() {
       }
       setAuthSuccess({
         heading: 'Portal access verified',
-        detail:
-          'Two-factor authentication passed. Welcome to your EduTrack workspace.',
+        detail: 'Two-factor authentication passed. Welcome to your EduTrack workspace.',
         identity: email.trim(),
         method: 'Email, Password & Authenticator',
       });
@@ -491,10 +455,7 @@ export function LoginPage() {
     }
   };
 
-  const handleOtpKeyDown = (
-    index: number,
-    event: KeyboardEvent<HTMLInputElement>
-  ) => {
+  const handleOtpKeyDown = (index: number, event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Backspace') {
       if (otpDigits[index]) {
         const next = [...otpDigits];
@@ -513,10 +474,7 @@ export function LoginPage() {
   };
 
   const handleOtpPaste = (event: ClipboardEvent<HTMLInputElement>) => {
-    const pasted = event.clipboardData
-      .getData('text')
-      .replace(/\D/g, '')
-      .slice(0, 6);
+    const pasted = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
     if (!pasted) return;
     event.preventDefault();
     const next = ['', '', '', '', '', ''];
@@ -672,9 +630,7 @@ export function LoginPage() {
                   {rememberDevice && (
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-[#64748B]">Device trust</span>
-                      <span className="font-semibold text-[#059669]">
-                        Remembered for 30 days
-                      </span>
+                      <span className="font-semibold text-[#059669]">Remembered for 30 days</span>
                     </div>
                   )}
                 </div>
@@ -700,20 +656,18 @@ export function LoginPage() {
                 {/* Centered institution branding above the sign-in prompt */}
                 <div className="flex flex-col items-center mb-8">
                   <div
-                    className="w-[72px] h-[72px] rounded-[18px] bg-[#0F172A] flex items-center justify-center overflow-hidden shadow-[0_10px_28px_rgba(15,23,42,0.24)]"
+                    className="w-[78px] h-[78px] rounded-[18px] bg-white border border-slate-200/90 flex items-center justify-center overflow-hidden p-1.5 shadow-[0_10px_28px_rgba(15,23,42,0.12)]"
                     aria-hidden="true"
                   >
                     {branding.logoUrl && !logoFailed ? (
                       <img
                         src={branding.logoUrl}
                         alt=""
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-contain"
                         onError={() => setLogoFailed(true)}
                       />
                     ) : (
-                      <span className="font-editorial text-[30px] font-semibold text-white tracking-[0.02em]">
-                        {branding.initials}
-                      </span>
+                      <img src="/logo.png" alt="" className="w-full h-full object-contain" />
                     )}
                   </div>
                   <p className="mt-3.5 text-[17px] font-bold tracking-[-0.02em] text-[#0F172A] text-center leading-tight">
@@ -733,16 +687,8 @@ export function LoginPage() {
                       Access attendance, assessments, fees and parent communication.
                     </p>
 
-                    <form
-                      onSubmit={handleAccountSubmit}
-                      noValidate
-                      className="mt-4 sm:mt-5"
-                    >
-                      <div
-                        className={
-                          shakingField === 'name' ? 'animate-field-shake' : ''
-                        }
-                      >
+                    <form onSubmit={handleAccountSubmit} noValidate className="mt-4 sm:mt-5">
+                      <div className={shakingField === 'name' ? 'animate-field-shake' : ''}>
                         <label
                           htmlFor="name"
                           className="block text-[13px] font-semibold text-[#1E293B] mb-1.5"
@@ -922,13 +868,7 @@ export function LoginPage() {
                       noValidate
                       className="mt-4 sm:mt-5"
                     >
-                      <div
-                        className={
-                          shakingField === 'password'
-                            ? 'animate-field-shake'
-                            : ''
-                        }
-                      >
+                      <div className={shakingField === 'password' ? 'animate-field-shake' : ''}>
                         <div className="flex items-center justify-between mb-1.5">
                           <label
                             htmlFor="password"
@@ -972,14 +912,10 @@ export function LoginPage() {
                           <button
                             type="button"
                             onClick={() => setShowPassword((prev) => !prev)}
-                            aria-label={
-                              showPassword ? 'Hide password' : 'Show password'
-                            }
+                            aria-label={showPassword ? 'Hide password' : 'Show password'}
                             aria-pressed={showPassword}
                             aria-controls="password"
-                            title={
-                              showPassword ? 'Hide password' : 'Show password'
-                            }
+                            title={showPassword ? 'Hide password' : 'Show password'}
                             className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-[6px] flex items-center justify-center text-[#64748B] hover:text-[#0F172A] hover:bg-[#E2E8F0] active:scale-95 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/40"
                           >
                             {showPassword ? (
@@ -1054,11 +990,7 @@ export function LoginPage() {
                       and do not share this code with anyone.
                     </p>
 
-                    <form
-                      onSubmit={(e) => void handleCodeSubmit(e)}
-                      noValidate
-                      className="mt-5"
-                    >
+                    <form onSubmit={(e) => void handleCodeSubmit(e)} noValidate className="mt-5">
                       <div
                         className={`grid grid-cols-6 gap-2.5 max-w-[380px] ${
                           shakingField === 'code' ? 'animate-field-shake' : ''
@@ -1077,9 +1009,7 @@ export function LoginPage() {
                             value={digit}
                             aria-label={`Verification digit ${index + 1}`}
                             aria-invalid={invalidField === 'code'}
-                            onChange={(e) =>
-                              handleOtpChange(index, e.target.value)
-                            }
+                            onChange={(e) => handleOtpChange(index, e.target.value)}
                             onKeyDown={(e) => handleOtpKeyDown(index, e)}
                             onPaste={handleOtpPaste}
                             className={`w-full h-[54px] sm:h-[60px] rounded-[8px] text-center text-[22px] sm:text-[24px] font-bold tabular-nums text-[#0F172A] border outline-none transition-all duration-150 ${
@@ -1174,10 +1104,7 @@ export function LoginPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-4">
-              <h2
-                id="forgot-modal-title"
-                className="text-[18px] font-bold text-[#0F172A]"
-              >
+              <h2 id="forgot-modal-title" className="text-[18px] font-bold text-[#0F172A]">
                 Reset portal password
               </h2>
               <button
@@ -1208,10 +1135,7 @@ export function LoginPage() {
                 </button>
               </div>
             ) : (
-              <form
-                onSubmit={(e) => void handleForgotSubmit(e)}
-                className="mt-4 space-y-4"
-              >
+              <form onSubmit={(e) => void handleForgotSubmit(e)} className="mt-4 space-y-4">
                 <p className="text-[14px] leading-[1.5] text-[#475569]">
                   Enter your school email address below and we will send you a secure reset link.
                 </p>
@@ -1268,13 +1192,8 @@ export function LoginPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-4">
-              <h2
-                id="legal-modal-title"
-                className="text-[18px] font-bold text-[#0F172A]"
-              >
-                {legalDoc === 'terms'
-                  ? 'Acceptable Use Policy'
-                  : 'Data Privacy Notice'}
+              <h2 id="legal-modal-title" className="text-[18px] font-bold text-[#0F172A]">
+                {legalDoc === 'terms' ? 'Acceptable Use Policy' : 'Data Privacy Notice'}
               </h2>
               <button
                 type="button"

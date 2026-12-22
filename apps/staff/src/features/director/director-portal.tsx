@@ -26,12 +26,11 @@ import {
   type ApprovalDecision,
 } from '@edutrack/api-client';
 import { useDirectorData, mapFinanceSeriesToChart } from './data/use-director-data';
-import {
-  buildLiveReports,
-  useOperationalData,
-} from './data/use-operational-data';
+import { buildLiveReports, useOperationalData } from './data/use-operational-data';
 import { useAccountData } from './data/use-account-data';
 import { useActiveSchool } from '../../lib/active-school';
+import { useRealtimePortalSync } from '../../lib/use-realtime-sync';
+import { useMemberships } from '../permissions/use-permissions';
 import {
   Calendar,
   ChevronDown,
@@ -76,11 +75,9 @@ import type {
   StaffMemberOverview,
   SubjectPerformance,
   TimeframeOption,
-  TopNavTab} from './types/school';
-import {
-  DEFAULT_BENTO_LAYOUT,
-  REPORT_CATALOG,
+  TopNavTab,
 } from './types/school';
+import { DEFAULT_BENTO_LAYOUT, REPORT_CATALOG } from './types/school';
 import { TopNav } from './components/TopNav';
 import { WelcomeBanner } from './components/WelcomeBanner';
 import { CustomizePanel } from './components/CustomizePanel';
@@ -93,10 +90,7 @@ import {
   RecentAuditCard,
   SchoolPulseAndBriefGrid,
 } from './components/ExecutiveCards';
-import {
-  AcademicOverviewView,
-  FinanceAndSpendingView,
-} from './components/AcademicFinanceViews';
+import { AcademicOverviewView, FinanceAndSpendingView } from './components/AcademicFinanceViews';
 import {
   ApprovalsQueueView,
   AuditAndActivityView,
@@ -109,8 +103,7 @@ import {
   NotificationsCenterPage,
   RolesAndSettingsReadOnlyView,
 } from './components/DirectorAdminPages';
-import type {
-  ExecutiveDrilldownFocus} from './components/SchoolModals';
+import type { ExecutiveDrilldownFocus } from './components/SchoolModals';
 import {
   DelegateApprovalModal,
   ExecutiveKpiDrilldownModal,
@@ -272,7 +265,7 @@ export default function App() {
   const [state, setState] = useState<PersistedState>(initialLoad.data);
   const [storageError, setStorageError] = useState<boolean>(initialLoad.corrupted);
   const [isOffline, setIsOffline] = useState<boolean>(() =>
-    typeof navigator !== 'undefined' ? !navigator.onLine : false
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
   );
   const [syncError, setSyncError] = useState<boolean>(false);
   const [retryingSync, setRetryingSync] = useState<boolean>(false);
@@ -314,10 +307,21 @@ export default function App() {
   const ops = useOperationalData();
   const account = useAccountData();
   const activeSchoolId = useActiveSchool((s) => s.schoolId);
+  const membershipsQ = useMemberships();
+  const heldPortalRoles = React.useMemo(() => {
+    const m = (membershipsQ.data ?? []).find(
+      (item) => item.membership.school_id === activeSchoolId,
+    );
+    return (m?.roles ?? []).map((r) => ({ key: r.key, name: r.name }));
+  }, [membershipsQ.data, activeSchoolId]);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const refreshLiveData = () =>
-    queryClient.invalidateQueries({ queryKey: ['director'] });
+  const refreshLiveData = () => queryClient.invalidateQueries({ queryKey: ['director'] });
+
+  useRealtimePortalSync({
+    schoolId: activeSchoolId,
+    portalQueryRoots: ['director'],
+  });
 
   const timeframeRef = useRef<HTMLDivElement>(null);
 
@@ -327,7 +331,7 @@ export default function App() {
       const { bentoLayout, currency, language, hideNumbers, showWelcome } = state;
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ bentoLayout, currency, language, hideNumbers, showWelcome })
+        JSON.stringify({ bentoLayout, currency, language, hideNumbers, showWelcome }),
       );
     } catch {
       setStorageError(true);
@@ -404,7 +408,7 @@ export default function App() {
     what: string,
     category: AuditCategory,
     before: string,
-    after: string
+    after: string,
   ): AuditLogEntry => ({
     id: `aud-${Date.now()}`,
     who: directorProfile.fullName,
@@ -422,7 +426,7 @@ export default function App() {
     setState((prev) => ({
       ...prev,
       bentoLayout: prev.bentoLayout.map((item) =>
-        item.id === id ? { ...item, visible: !item.visible } : item
+        item.id === id ? { ...item, visible: !item.visible } : item,
       ),
     }));
   };
@@ -506,10 +510,7 @@ export default function App() {
               await decideMarkCorrection(src.id, rpcDecision);
               break;
             case 'mark_sheet':
-              await reviewMarkSheet(
-                src.id,
-                rpcDecision === 'approved' ? 'approved' : 'returned'
-              );
+              await reviewMarkSheet(src.id, rpcDecision === 'approved' ? 'approved' : 'returned');
               break;
             case 'expense':
               await decideExpense(src.id, rpcDecision);
@@ -525,19 +526,14 @@ export default function App() {
       `${decision} ${req.category}: ${req.title}`,
       'Approvals',
       req.beforeState,
-      decision === 'Approved' ? req.afterState : 'Declined by Proprietor'
+      decision === 'Approved' ? req.afterState : 'Declined by Proprietor',
     );
     setState((prev) => ({
       ...prev,
-      approvals: prev.approvals.map((a) =>
-        a.id === req.id ? { ...a, status: decision } : a
-      ),
+      approvals: prev.approvals.map((a) => (a.id === req.id ? { ...a, status: decision } : a)),
       auditLogs: [audit, ...prev.auditLogs],
     }));
-    showToast(
-      `${decision}: ${req.title}`,
-      decision === 'Declined' ? 'error' : 'default'
-    );
+    showToast(`${decision}: ${req.title}`, decision === 'Declined' ? 'error' : 'default');
   };
 
   const handleApproveRequest = (req: ApprovalRequest) => {
@@ -574,7 +570,7 @@ export default function App() {
       title: `Delegate Away Approvals (${payload.startDate} to ${payload.endDate}) to ${payload.delegateName}`,
       onConfirm: () => {
         const delegate = ops.directory?.find(
-          (d) => d.full_name === payload.delegateName || d.full_name.includes(payload.delegateName)
+          (d) => d.full_name === payload.delegateName || d.full_name.includes(payload.delegateName),
         );
         if (delegate && activeSchoolId) {
           void createDelegation({
@@ -585,9 +581,7 @@ export default function App() {
             reason: payload.reason,
           })
             .then(refreshLiveData)
-            .catch((e) =>
-              showToast(e instanceof Error ? e.message : 'Delegation failed', 'error')
-            );
+            .catch((e) => showToast(e instanceof Error ? e.message : 'Delegation failed', 'error'));
         }
         const todayIso = new Date().toISOString().slice(0, 10);
         const status: ApprovalDelegation['status'] =
@@ -618,7 +612,7 @@ export default function App() {
           `Scheduled ${status.toLowerCase()} approval delegation to ${payload.delegateName}`,
           'Approvals',
           'Proprietor Direct Review',
-          `${payload.scope} (${payload.startDate} to ${payload.endDate})`
+          `${payload.scope} (${payload.startDate} to ${payload.endDate})`,
         );
         setState((prev) => ({
           ...prev,
@@ -644,7 +638,7 @@ export default function App() {
       onConfirm: () => {
         const src = payload.item.source;
         const delegate = ops.directory?.find(
-          (d) => d.full_name === payload.delegateName || d.full_name.includes(payload.delegateName)
+          (d) => d.full_name === payload.delegateName || d.full_name.includes(payload.delegateName),
         );
         if (src && delegate) {
           void delegateApprovalItem({
@@ -657,9 +651,7 @@ export default function App() {
             reason: payload.reason,
           })
             .then(refreshLiveData)
-            .catch((e) =>
-              showToast(e instanceof Error ? e.message : 'Delegation failed', 'error')
-            );
+            .catch((e) => showToast(e instanceof Error ? e.message : 'Delegation failed', 'error'));
         }
         const dateRange = `${payload.startDate} → ${payload.endDate}`;
         const logEntry: DelegationLogEntry = {
@@ -676,7 +668,7 @@ export default function App() {
           `Delegated approval item "${payload.item.title}" to ${payload.delegateName}`,
           'Approvals',
           'Assigned to Proprietor',
-          `Delegated to ${payload.delegateName} (${dateRange})`
+          `Delegated to ${payload.delegateName} (${dateRange})`,
         );
         setState((prev) => ({
           ...prev,
@@ -688,7 +680,7 @@ export default function App() {
                   delegatedDates: dateRange,
                   delegatedNote: payload.reason,
                 }
-              : a
+              : a,
           ),
           delegationLogs: [logEntry, ...prev.delegationLogs],
           auditLogs: [audit, ...prev.auditLogs],
@@ -714,27 +706,25 @@ export default function App() {
       `Reclaimed delegated approval item "${req.title}"`,
       'Approvals',
       `Delegated to ${previousDelegate}`,
-      'Returned to Proprietor queue'
+      'Returned to Proprietor queue',
     );
     const liveDelegation = delegations.find(
       (d) =>
         d.itemTitle === req.title &&
         (d.status === 'Active' || d.status === 'Scheduled') &&
-        d.id.startsWith('live-del-')
+        d.id.startsWith('live-del-'),
     );
     if (liveDelegation) {
       void revokeDelegation(liveDelegation.id.replace('live-del-', ''))
         .then(refreshLiveData)
-        .catch((e) =>
-          showToast(e instanceof Error ? e.message : 'Reclaim failed', 'error')
-        );
+        .catch((e) => showToast(e instanceof Error ? e.message : 'Reclaim failed', 'error'));
     }
     setState((prev) => ({
       ...prev,
       approvals: prev.approvals.map((a) =>
         a.id === req.id
           ? { ...a, delegatedTo: undefined, delegatedDates: undefined, delegatedNote: undefined }
-          : a
+          : a,
       ),
       delegationLogs: [logEntry, ...prev.delegationLogs],
       auditLogs: [audit, ...prev.auditLogs],
@@ -751,9 +741,7 @@ export default function App() {
         if (delegationId.startsWith('live-del-')) {
           void revokeDelegation(delegationId.replace('live-del-', ''))
             .then(refreshLiveData)
-            .catch((e) =>
-              showToast(e instanceof Error ? e.message : 'Revoke failed', 'error')
-            );
+            .catch((e) => showToast(e instanceof Error ? e.message : 'Revoke failed', 'error'));
         }
         const logEntry: DelegationLogEntry = {
           id: `dlog-${Date.now()}`,
@@ -769,12 +757,12 @@ export default function App() {
           `Revoked away delegation for ${target.delegateName}`,
           'Approvals',
           `Delegation Status: ${target.status}`,
-          'Delegation Status: Revoked'
+          'Delegation Status: Revoked',
         );
         setState((prev) => ({
           ...prev,
           delegations: prev.delegations.map((d) =>
-            d.id === delegationId ? { ...d, status: 'Revoked' } : d
+            d.id === delegationId ? { ...d, status: 'Revoked' } : d,
           ),
           delegationLogs: [logEntry, ...prev.delegationLogs],
           auditLogs: [audit, ...prev.auditLogs],
@@ -791,20 +779,18 @@ export default function App() {
         if (cls.classId && activeSchoolId) {
           void releaseReportCards(cls.classId)
             .then(refreshLiveData)
-            .catch((e) =>
-              showToast(e instanceof Error ? e.message : 'Release failed', 'error')
-            );
+            .catch((e) => showToast(e instanceof Error ? e.message : 'Release failed', 'error'));
         }
         const audit = appendAuditEntry(
           `Authorized Report Card Release Override for ${cls.className}`,
           'Academic',
           'Report Status: Ready for Release',
-          'Report Status: Published to Parent Portal (MFA)'
+          'Report Status: Published to Parent Portal (MFA)',
         );
         setState((prev) => ({
           ...prev,
           classes: prev.classes.map((c) =>
-            c.id === cls.id ? { ...c, reportStatus: 'Published' } : c
+            c.id === cls.id ? { ...c, reportStatus: 'Published' } : c,
           ),
           auditLogs: [audit, ...prev.auditLogs],
         }));
@@ -817,7 +803,7 @@ export default function App() {
     if (leaveId.startsWith('live-leave-')) {
       void decideLeave(
         leaveId.replace('live-leave-', ''),
-        decision === 'Approved' ? 'approved' : 'rejected'
+        decision === 'Approved' ? 'approved' : 'rejected',
       )
         .then(refreshLiveData)
         .catch((e) => showToast(e instanceof Error ? e.message : 'Decision failed', 'error'));
@@ -828,12 +814,12 @@ export default function App() {
       `${decision} staff leave request for ${target.staffName}`,
       'Staff',
       'Leave Status: Pending',
-      `Leave Status: ${decision}`
+      `Leave Status: ${decision}`,
     );
     setState((prev) => ({
       ...prev,
       leaveRequests: prev.leaveRequests.map((l) =>
-        l.id === leaveId ? { ...l, status: decision } : l
+        l.id === leaveId ? { ...l, status: decision } : l,
       ),
       auditLogs: [audit, ...prev.auditLogs],
     }));
@@ -847,22 +833,20 @@ export default function App() {
         if (program.reviewId) {
           void signOffModeration(program.reviewId)
             .then(refreshLiveData)
-            .catch((e) =>
-              showToast(e instanceof Error ? e.message : 'Sign-off failed', 'error')
-            );
+            .catch((e) => showToast(e instanceof Error ? e.message : 'Sign-off failed', 'error'));
         }
         const audit = appendAuditEntry(
           `Signed off exam moderation for ${program.divisionName}`,
           'Curriculum',
           `Moderation Status: ${program.moderationStatus}`,
-          `Moderation Status: Verified (${program.code})`
+          `Moderation Status: Verified (${program.code})`,
         );
         setState((prev) => ({
           ...prev,
           academicPrograms: prev.academicPrograms.map((p) =>
             p.id === program.id
               ? { ...p, moderationStatus: 'Verified', flaggedGap: 'Director MFA verified' }
-              : p
+              : p,
           ),
           auditLogs: [audit, ...prev.auditLogs],
         }));
@@ -871,7 +855,12 @@ export default function App() {
     });
   };
 
-  const executeCsvDownload = (title: string, filename: string, rowsCsv: string, sensitive: boolean) => {
+  const executeCsvDownload = (
+    title: string,
+    filename: string,
+    rowsCsv: string,
+    sensitive: boolean,
+  ) => {
     const blob = new Blob([rowsCsv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -892,7 +881,7 @@ export default function App() {
       `Exported controlled report: ${title}`,
       'Exports',
       'Report Archive',
-      `CSV downloaded (${sensitive ? 'MFA verified' : 'Standard'})`
+      `CSV downloaded (${sensitive ? 'MFA verified' : 'Standard'})`,
     );
     setState((prev) => ({
       ...prev,
@@ -907,14 +896,14 @@ export default function App() {
     const body = liveClasses
       .map(
         (c) =>
-          `"${c.className}",${c.students},${c.meanScore},${c.attendanceRate},"${c.reportStatus}",${c.arrearsAmount}`
+          `"${c.className}",${c.students},${c.meanScore},${c.attendanceRate},"${c.reportStatus}",${c.arrearsAmount}`,
       )
       .join('\n');
     executeCsvDownload(
       'Executive Whole-School Overview Brief',
       'edutrack-executive-brief.csv',
       header + body,
-      false
+      false,
     );
   };
 
@@ -927,7 +916,7 @@ export default function App() {
           liveClasses
             .map(
               (c) =>
-                `"${c.className}","${c.gradeLead}",${c.students},${c.meanScore},${c.prevTermScore},${c.rank},"${c.reportStatus}","${c.missingSubjects.join('; ')}"`
+                `"${c.className}","${c.gradeLead}",${c.students},${c.meanScore},${c.prevTermScore},${c.rank},"${c.reportStatus}","${c.missingSubjects.join('; ')}"`,
             )
             .join('\n');
       } else if (rep.category === 'Fees' || rep.category === 'Aged Arrears') {
@@ -946,7 +935,7 @@ export default function App() {
           staff
             .map(
               (s) =>
-                `"${s.name}","${s.department}","${s.role}","${s.attendanceToday}","${s.appraisalStatus}","${s.contractExpiry}",${s.monthlyPayroll}`
+                `"${s.name}","${s.department}","${s.role}","${s.attendanceToday}","${s.appraisalStatus}","${s.contractExpiry}",${s.monthlyPayroll}`,
             )
             .join('\n');
       } else if (rep.category === 'Curriculum') {
@@ -955,7 +944,7 @@ export default function App() {
           academicPrograms
             .map(
               (p) =>
-                `"${p.divisionName}","${p.code}","${p.departmentHead}","${p.category}",${p.syllabusCoveragePct},${p.moderationTargetPct},${p.passBenchmarkPct},${p.grantAllocation},"${p.moderationStatus}","${p.flaggedGap}"`
+                `"${p.divisionName}","${p.code}","${p.departmentHead}","${p.category}",${p.syllabusCoveragePct},${p.moderationTargetPct},${p.passBenchmarkPct},${p.grantAllocation},"${p.moderationStatus}","${p.flaggedGap}"`,
             )
             .join('\n');
       } else {
@@ -968,7 +957,7 @@ export default function App() {
         rep.title,
         `edutrack-${rep.category.toLowerCase().replace(/\s+/g, '-')}-report.csv`,
         csvContent,
-        rep.sensitive
+        rep.sensitive,
       );
       if (activeSchoolId) {
         void logReportExport({
@@ -993,7 +982,7 @@ export default function App() {
   const handleSaveReportSchedule = (
     reportId: string,
     frequency: ReadyReport['scheduleFrequency'],
-    recipient: string
+    recipient: string,
   ) => {
     const rep = reports.find((r) => r.id === reportId);
     if (rep?.key && activeSchoolId) {
@@ -1011,7 +1000,7 @@ export default function App() {
       })
         .then(refreshLiveData)
         .catch((e) =>
-          showToast(e instanceof Error ? e.message : 'Failed to save schedule', 'error')
+          showToast(e instanceof Error ? e.message : 'Failed to save schedule', 'error'),
         );
     }
     setState((prev) => ({
@@ -1019,13 +1008,13 @@ export default function App() {
       reports: prev.reports.map((r) =>
         r.id === reportId
           ? { ...r, scheduleFrequency: frequency, scheduledRecipient: recipient }
-          : r
+          : r,
       ),
     }));
     showToast(
       frequency === 'None'
         ? 'Email report schedule paused'
-        : `Scheduled ${frequency.toLowerCase()} email delivery to ${recipient}`
+        : `Scheduled ${frequency.toLowerCase()} email delivery to ${recipient}`,
     );
   };
 
@@ -1055,10 +1044,7 @@ export default function App() {
       .catch((e) => showToast(e instanceof Error ? e.message : 'Failed to send notice', 'error'));
   };
 
-  const handleSubmitAdminChange = (
-    area: 'Roles & Access' | 'School Settings',
-    summary: string
-  ) => {
+  const handleSubmitAdminChange = (area: 'Roles & Access' | 'School Settings', summary: string) => {
     if (activeSchoolId) {
       void createChangeRequest({
         schoolId: activeSchoolId,
@@ -1067,7 +1053,7 @@ export default function App() {
       })
         .then(refreshLiveData)
         .catch((e) =>
-          showToast(e instanceof Error ? e.message : 'Failed to submit request', 'error')
+          showToast(e instanceof Error ? e.message : 'Failed to submit request', 'error'),
         );
     }
     const req: AdminChangeRequest = {
@@ -1081,7 +1067,7 @@ export default function App() {
       `Requested ${area} change via System Admin`,
       'Security',
       'Read-Only View',
-      summary
+      summary,
     );
     setState((prev) => ({
       ...prev,
@@ -1106,7 +1092,7 @@ export default function App() {
       'Director signed out and locked oversight session',
       'Security',
       'Active MFA Session',
-      'Signed Out · MFA Required'
+      'Signed Out · MFA Required',
     );
     setState((prev) => ({
       ...prev,
@@ -1195,7 +1181,9 @@ export default function App() {
   const baseApprovals = live.approvals ?? [];
   const auditLogs = live.auditLogs ?? [];
   const notifications = live.notifications ?? [];
-  const liveFeesChart = live.financeSeries ? mapFinanceSeriesToChart(live.financeSeries) : undefined;
+  const liveFeesChart = live.financeSeries
+    ? mapFinanceSeriesToChart(live.financeSeries)
+    : undefined;
   const liveAcademicChart = live.academicTrends
     ? live.academicTrends.map((t) => ({
         label: t.term,
@@ -1212,7 +1200,7 @@ export default function App() {
   const delegations = ops.delegations ?? [];
   const notices = ops.notices ?? [];
   const reportTitleByKey = new Map(
-    REPORT_CATALOG.filter((r) => r.key).map((r) => [r.key as string, r.title])
+    REPORT_CATALOG.filter((r) => r.key).map((r) => [r.key as string, r.title]),
   );
   const exportLogs = (ops.exportLogs ?? []).map((ex) => ({
     ...ex,
@@ -1252,7 +1240,7 @@ export default function App() {
       (d) =>
         d.itemTitle === a.title &&
         (d.status === 'Active' || d.status === 'Scheduled') &&
-        d.itemId != null
+        d.itemId != null,
     );
     if (!del) return a;
     return {
@@ -1271,7 +1259,7 @@ export default function App() {
       ? liveClasses.reduce((sum, c) => sum + c.meanScore, 0) / liveClasses.length
       : 0;
   const activeDelegation = delegations.find(
-    (d) => d.status === 'Active' || d.status === 'Scheduled'
+    (d) => d.status === 'Active' || d.status === 'Scheduled',
   );
   // Top-3 budget allocations for the pulse card's segmented bar.
   const budgetSegments = (() => {
@@ -1391,9 +1379,7 @@ export default function App() {
   };
 
   const isUtilitySection =
-    activeNav === 'Account' ||
-    activeNav === 'SchoolSettings' ||
-    activeNav === 'Notifications';
+    activeNav === 'Account' || activeNav === 'SchoolSettings' || activeNav === 'Notifications';
 
   const pageHeading =
     activeNav === 'Academic'
@@ -1402,39 +1388,46 @@ export default function App() {
           subtitle: 'Class & subject performance, term trends, rankings, and missing mark sheets',
         }
       : activeNav === 'Finance'
-      ? {
-          title: 'Finance, Spending & Budgets',
-          subtitle: 'Collections by day/week/term, arrears by class, cashier shifts, expenses & petty cash',
-        }
-      : activeNav === 'Operations'
-      ? {
-          title: 'Faculty & Curriculum Operations',
-          subtitle: 'Staff attendance, payroll, expiring contracts, syllabus pacing & exam moderation',
-        }
-      : activeNav === 'Governance'
-      ? {
-          title: 'Governance, Approvals & Audit',
-          subtitle: 'High-value approvals, searchable audit history, communications, roles & controlled exports',
-        }
-      : activeNav === 'Account'
-      ? {
-          title: 'Director Profile & MFA',
-          subtitle: 'Proprietor identity, mandatory multi-factor verification & separation of duties',
-        }
-      : activeNav === 'SchoolSettings'
-      ? {
-          title: 'School Settings (Read-Only)',
-          subtitle: 'Inspect active calendar, grading scheme, fee policy, branding & workspace recovery',
-        }
-      : activeNav === 'Notifications'
-      ? {
-          title: 'School Alerts & Notifications',
-          subtitle: 'Pending sign-offs, unusual activity flags, missing marks & moderation alerts',
-        }
-      : {
-          title: 'Executive Overview',
-          subtitle: 'Whole-school oversight across academics, fees, faculty, curriculum, approvals & risk',
-        };
+        ? {
+            title: 'Finance, Spending & Budgets',
+            subtitle:
+              'Collections by day/week/term, arrears by class, cashier shifts, expenses & petty cash',
+          }
+        : activeNav === 'Operations'
+          ? {
+              title: 'Faculty & Curriculum Operations',
+              subtitle:
+                'Staff attendance, payroll, expiring contracts, syllabus pacing & exam moderation',
+            }
+          : activeNav === 'Governance'
+            ? {
+                title: 'Governance, Approvals & Audit',
+                subtitle:
+                  'High-value approvals, searchable audit history, communications, roles & controlled exports',
+              }
+            : activeNav === 'Account'
+              ? {
+                  title: 'Director Profile & MFA',
+                  subtitle:
+                    'Proprietor identity, mandatory multi-factor verification & separation of duties',
+                }
+              : activeNav === 'SchoolSettings'
+                ? {
+                    title: 'School Settings (Read-Only)',
+                    subtitle:
+                      'Inspect active calendar, grading scheme, fee policy, branding & workspace recovery',
+                  }
+                : activeNav === 'Notifications'
+                  ? {
+                      title: 'School Alerts & Notifications',
+                      subtitle:
+                        'Pending sign-offs, unusual activity flags, missing marks & moderation alerts',
+                    }
+                  : {
+                      title: 'Executive Overview',
+                      subtitle:
+                        'Whole-school oversight across academics, fees, faculty, curriculum, approvals & risk',
+                    };
 
   return (
     <div className="min-h-screen w-full bg-[#F6F6F6] text-[#171717] flex flex-col">
@@ -1449,6 +1442,12 @@ export default function App() {
           onChangeLanguage={(lang) => setState((p) => ({ ...p, language: lang }))}
           notifications={notifications}
           directorProfile={directorProfile}
+          heldPortalRoles={heldPortalRoles}
+          onSwitchPortalRole={(roleKey) => {
+            if (roleKey === 'administrator') navigate('/app/admin');
+            else if (roleKey === 'headteacher') navigate('/app/headteacher');
+            else if (roleKey === 'teacher') navigate('/app/teacher');
+          }}
           onMarkAllRead={() => {
             setState((p) => ({
               ...p,
@@ -1458,7 +1457,7 @@ export default function App() {
               void Promise.all(
                 live.notifications
                   .filter((n) => n.unread)
-                  .map((n) => markNotificationRead(n.id.replace('live-notif-', '')))
+                  .map((n) => markNotificationRead(n.id.replace('live-notif-', ''))),
               )
                 .then(refreshLiveData)
                 .catch(() => showToast('Could not sync read status', 'error'));
@@ -1646,9 +1645,7 @@ export default function App() {
               changeRequests={changeRequests}
               hideNumbers={state.hideNumbers}
               focusSection="settings"
-              onToggleHideNumbers={() =>
-                setState((p) => ({ ...p, hideNumbers: !p.hideNumbers }))
-              }
+              onToggleHideNumbers={() => setState((p) => ({ ...p, hideNumbers: !p.hideNumbers }))}
               onRequestAdminChange={(area) => setAdminChangeArea(area)}
               onExportSummary={handleExportOverviewBrief}
               onResetLayout={handleResetWorkspaceLayout}
@@ -1665,7 +1662,7 @@ export default function App() {
                   void Promise.all(
                     live.notifications
                       .filter((n) => n.unread)
-                      .map((n) => markNotificationRead(n.id.replace('live-notif-', '')))
+                      .map((n) => markNotificationRead(n.id.replace('live-notif-', ''))),
                   )
                     .then(refreshLiveData)
                     .catch(() => showToast('Could not sync read status', 'error'));
@@ -1676,7 +1673,7 @@ export default function App() {
                 setState((p) => ({
                   ...p,
                   notifications: p.notifications.map((n) =>
-                    n.id === id ? { ...n, unread: !n.unread } : n
+                    n.id === id ? { ...n, unread: !n.unread } : n,
                   ),
                 }));
                 if (live.notifications && id.startsWith('live-notif-')) {
@@ -1796,9 +1793,7 @@ export default function App() {
                   onRevokeDelegation={handleRevokeDelegation}
                 />
               )}
-              {governanceTab === 'Audit' && (
-                <AuditAndActivityView auditLogs={auditLogs} />
-              )}
+              {governanceTab === 'Audit' && <AuditAndActivityView auditLogs={auditLogs} />}
               {governanceTab === 'Reports' && (
                 <ReportsAndExportsView
                   reports={reports}
@@ -1808,10 +1803,7 @@ export default function App() {
                 />
               )}
               {governanceTab === 'Communications' && (
-                <CommunicationsView
-                  notices={notices}
-                  onSendNotice={handleSendNotice}
-                />
+                <CommunicationsView notices={notices} onSendNotice={handleSendNotice} />
               )}
               {governanceTab === 'Roles' && (
                 <RolesAndSettingsReadOnlyView
@@ -1858,15 +1850,13 @@ export default function App() {
                     onClick={() => {
                       setLiveUpdate(!liveUpdate);
                       showToast(
-                        !liveUpdate ? 'Campus live sync enabled' : 'Campus live sync paused'
+                        !liveUpdate ? 'Campus live sync enabled' : 'Campus live sync paused',
                       );
                     }}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full hover:bg-black/[0.04] text-[12.5px] font-medium text-[#2E2E2E] cursor-pointer whitespace-nowrap"
                   >
                     <Radio
-                      className={`w-3.5 h-3.5 ${
-                        liveUpdate ? 'text-[#FF6A1A]' : 'text-[#9A9A9A]'
-                      }`}
+                      className={`w-3.5 h-3.5 ${liveUpdate ? 'text-[#FF6A1A]' : 'text-[#9A9A9A]'}`}
                     />
                     <span>{liveUpdate ? 'Live Sync' : 'Paused'}</span>
                   </button>
@@ -1874,131 +1864,129 @@ export default function App() {
               </div>
 
               <div>
-                  {customizeMode && (
-                    <CustomizePanel
-                      layout={state.bentoLayout}
-                      showWelcome={state.showWelcome}
-                      onToggleWelcome={() =>
-                        setState((p) => ({ ...p, showWelcome: !p.showWelcome }))
-                      }
-                      onToggleVisibility={handleToggleWidgetVisibility}
-                      onCycleSpan={handleCycleWidgetSpan}
-                      onMoveItem={handleMoveWidget}
-                      onReorder={handleReorderWidgets}
-                      onApplyPreset={handleApplyPreset}
-                      onResetLayout={handleResetLayout}
-                      onClose={() => setCustomizeMode(false)}
-                    />
-                  )}
+                {customizeMode && (
+                  <CustomizePanel
+                    layout={state.bentoLayout}
+                    showWelcome={state.showWelcome}
+                    onToggleWelcome={() => setState((p) => ({ ...p, showWelcome: !p.showWelcome }))}
+                    onToggleVisibility={handleToggleWidgetVisibility}
+                    onCycleSpan={handleCycleWidgetSpan}
+                    onMoveItem={handleMoveWidget}
+                    onReorder={handleReorderWidgets}
+                    onApplyPreset={handleApplyPreset}
+                    onResetLayout={handleResetLayout}
+                    onClose={() => setCustomizeMode(false)}
+                  />
+                )}
 
-                  {visibleWidgets.length === 0 ? (
-                    <div className="bg-white rounded-[24px] p-12 text-center border border-black/[0.04]">
-                      <p className="text-[15px] font-medium text-[#171717]">
-                        All executive Bento cards are currently hidden.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleResetLayout}
-                        className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#191919] text-white text-[13px] font-medium cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        Restore Default Layout
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-flow-dense gap-4 items-stretch">
-                      {visibleWidgets.map((widget) => {
-                        const isDragging = draggedWidgetId === widget.id;
-                        const isDragOver =
-                          dragOverWidgetId === widget.id && draggedWidgetId !== widget.id;
+                {visibleWidgets.length === 0 ? (
+                  <div className="bg-white rounded-[24px] p-12 text-center border border-black/[0.04]">
+                    <p className="text-[15px] font-medium text-[#171717]">
+                      All executive Bento cards are currently hidden.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleResetLayout}
+                      className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#191919] text-white text-[13px] font-medium cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Restore Default Layout
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-flow-dense gap-4 items-stretch">
+                    {visibleWidgets.map((widget) => {
+                      const isDragging = draggedWidgetId === widget.id;
+                      const isDragOver =
+                        dragOverWidgetId === widget.id && draggedWidgetId !== widget.id;
 
-                        return (
-                          <div
-                            key={widget.id}
-                            draggable
-                            onDragStart={(e) => {
-                              e.dataTransfer.effectAllowed = 'move';
-                              setDraggedWidgetId(widget.id);
-                            }}
-                            onDragOver={(e) => {
-                              e.preventDefault();
-                              setDragOverWidgetId(widget.id);
-                            }}
-                            onDragLeave={() => {
-                              if (dragOverWidgetId === widget.id) {
-                                setDragOverWidgetId(null);
-                              }
-                            }}
-                            onDrop={(e) => {
-                              e.preventDefault();
-                              if (draggedWidgetId && draggedWidgetId !== widget.id) {
-                                handleReorderWidgets(draggedWidgetId, widget.id);
-                              }
-                              setDraggedWidgetId(null);
+                      return (
+                        <div
+                          key={widget.id}
+                          draggable
+                          onDragStart={(e) => {
+                            e.dataTransfer.effectAllowed = 'move';
+                            setDraggedWidgetId(widget.id);
+                          }}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            setDragOverWidgetId(widget.id);
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverWidgetId === widget.id) {
                               setDragOverWidgetId(null);
-                            }}
-                            onDragEnd={() => {
-                              setDraggedWidgetId(null);
-                              setDragOverWidgetId(null);
-                            }}
-                            className={`${SPAN_CLASS_MAP[widget.span]} ${ROW_SPAN_MAP[widget.id]} group/card relative flex flex-col [&>*:last-child]:flex-1 transition-all duration-200 ${
-                              customizeMode
-                                ? 'rounded-[26px] ring-2 ring-dashed ring-[#FF6A1A]/45 p-1 bg-[#FF6A1A]/[0.02] cursor-grab active:cursor-grabbing'
-                                : ''
-                            } ${isDragging ? 'opacity-45 scale-[0.985]' : ''} ${
-                              isDragOver
-                                ? 'ring-2 ring-[#FF6A1A] rounded-[26px] bg-[#FF6A1A]/[0.06]'
-                                : ''
-                            }`}
-                          >
-                            {!customizeMode && (
-                              <div
-                                title="Drag card to reorder"
-                                className="opacity-0 group-hover/card:opacity-100 transition-opacity duration-150 absolute top-3 left-1/2 -translate-x-1/2 z-20 px-2.5 py-0.5 rounded-full bg-[#191919]/85 text-white text-[10.5px] font-medium flex items-center gap-1 cursor-grab active:cursor-grabbing pointer-events-none shadow-sm"
-                              >
-                                <GripVertical className="w-3 h-3 text-[#FF6A1A]" />
-                                <span>Drag</span>
-                              </div>
-                            )}
-
-                            {customizeMode && (
-                              <div className="flex items-center justify-between gap-2 px-3 py-1.5 mb-1.5 rounded-full bg-[#191919] text-white text-[11.5px] shadow-md">
-                                <div className="flex items-center gap-1.5 font-medium">
-                                  <GripVertical className="w-3.5 h-3.5 text-[#FF6A1A]" />
-                                  <span>{widget.label}</span>
-                                </div>
-                                <div className="flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleCycleWidgetSpan(widget.id)}
-                                    className="px-2 py-0.5 rounded-full bg-white/12 hover:bg-white/22 inline-flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <Columns2 className="w-3 h-3" />
-                                    <span>{widget.span}</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleToggleWidgetVisibility(widget.id)}
-                                    className="p-1 rounded-full bg-white/12 hover:bg-[#DC2626] cursor-pointer"
-                                  >
-                                    <EyeOff className="w-3 h-3" />
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-
-                            <ErrorBoundary
-                              compact
-                              fallbackTitle={`Unable to load ${widget.label}`}
-                              onResetWorkspace={handleResetWorkspaceLayout}
+                            }
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            if (draggedWidgetId && draggedWidgetId !== widget.id) {
+                              handleReorderWidgets(draggedWidgetId, widget.id);
+                            }
+                            setDraggedWidgetId(null);
+                            setDragOverWidgetId(null);
+                          }}
+                          onDragEnd={() => {
+                            setDraggedWidgetId(null);
+                            setDragOverWidgetId(null);
+                          }}
+                          className={`${SPAN_CLASS_MAP[widget.span]} ${ROW_SPAN_MAP[widget.id]} group/card relative flex flex-col [&>*:last-child]:flex-1 transition-all duration-200 ${
+                            customizeMode
+                              ? 'rounded-[26px] ring-2 ring-dashed ring-[#FF6A1A]/45 p-1 bg-[#FF6A1A]/[0.02] cursor-grab active:cursor-grabbing'
+                              : ''
+                          } ${isDragging ? 'opacity-45 scale-[0.985]' : ''} ${
+                            isDragOver
+                              ? 'ring-2 ring-[#FF6A1A] rounded-[26px] bg-[#FF6A1A]/[0.06]'
+                              : ''
+                          }`}
+                        >
+                          {!customizeMode && (
+                            <div
+                              title="Drag card to reorder"
+                              className="opacity-0 group-hover/card:opacity-100 transition-opacity duration-150 absolute top-3 left-1/2 -translate-x-1/2 z-20 px-2.5 py-0.5 rounded-full bg-[#191919]/85 text-white text-[10.5px] font-medium flex items-center gap-1 cursor-grab active:cursor-grabbing pointer-events-none shadow-sm"
                             >
-                              {renderWidgetContent(widget.id)}
-                            </ErrorBoundary>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                              <GripVertical className="w-3 h-3 text-[#FF6A1A]" />
+                              <span>Drag</span>
+                            </div>
+                          )}
+
+                          {customizeMode && (
+                            <div className="flex items-center justify-between gap-2 px-3 py-1.5 mb-1.5 rounded-full bg-[#191919] text-white text-[11.5px] shadow-md">
+                              <div className="flex items-center gap-1.5 font-medium">
+                                <GripVertical className="w-3.5 h-3.5 text-[#FF6A1A]" />
+                                <span>{widget.label}</span>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleCycleWidgetSpan(widget.id)}
+                                  className="px-2 py-0.5 rounded-full bg-white/12 hover:bg-white/22 inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Columns2 className="w-3 h-3" />
+                                  <span>{widget.span}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleWidgetVisibility(widget.id)}
+                                  className="p-1 rounded-full bg-white/12 hover:bg-[#DC2626] cursor-pointer"
+                                >
+                                  <EyeOff className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          <ErrorBoundary
+                            compact
+                            fallbackTitle={`Unable to load ${widget.label}`}
+                            onResetWorkspace={handleResetWorkspaceLayout}
+                          >
+                            {renderWidgetContent(widget.id)}
+                          </ErrorBoundary>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}

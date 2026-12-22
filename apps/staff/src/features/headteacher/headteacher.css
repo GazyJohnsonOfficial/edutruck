@@ -1,0 +1,40 @@
+.headteacher-portal {
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+@keyframes htPageIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes htModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.98) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.ht-page-transition {
+  animation: htPageIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ht-modal-transition {
+  animation: htModalIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ht-page-transition,
+  .ht-modal-transition {
+    animation: none;
+  }
+}

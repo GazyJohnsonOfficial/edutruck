@@ -3,21 +3,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getSupabase } from '@edutrack/api-client';
 import {
-  BookOpenCheck,
   Check,
   Clock,
-  GraduationCap,
   HelpCircle,
   KeyRound,
-  LayoutDashboard,
   Lock,
   LogOut,
-  MessageSquare,
   Search,
   Settings,
   ShieldAlert,
   ShieldCheck,
-  Users,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -28,7 +23,7 @@ import type {
   StaffMember,
   StudentRecord,
 } from '../data/schoolData';
-import type { ActiveConsoleRole } from './SchoolNavbar';
+export type ActiveConsoleRole = string;
 
 export function SchoolSearchModal({
   open,
@@ -55,7 +50,7 @@ export function SchoolSearchModal({
           !q ||
           `${s.firstName} ${s.lastName}`.toLowerCase().includes(q) ||
           s.admissionNo.toLowerCase().includes(q) ||
-          s.guardians.some((g) => g.phone.toLowerCase().includes(q))
+          s.guardians.some((g) => g.phone.toLowerCase().includes(q)),
       )
       .slice(0, 4)
       .map((s) => ({
@@ -66,14 +61,16 @@ export function SchoolSearchModal({
       }));
 
     const stfMatches = staff
-      .filter((st) => !q || st.name.toLowerCase().includes(q) || st.department.toLowerCase().includes(q))
+      .filter(
+        (st) => !q || st.name.toLowerCase().includes(q) || st.department.toLowerCase().includes(q),
+      )
       .slice(0, 2)
       .map((st) => ({
         id: st.id,
         label: st.name,
         meta: `Staff · ${st.title} · ${st.department}`,
-        tab: 'People' as SchoolNavTab,
-        sub: 'staff',
+        tab: 'Users' as SchoolNavTab,
+        sub: 'directory',
       }));
 
     const clsMatches = classes
@@ -83,7 +80,8 @@ export function SchoolSearchModal({
         id: c.id,
         label: c.name,
         meta: `Class · ${c.enrolled}/${c.capacity} · ${c.classTeacher}`,
-        tab: 'Academics' as SchoolNavTab,
+        tab: 'Structure' as SchoolNavTab,
+        sub: 'classes',
       }));
 
     const combined: {
@@ -162,7 +160,14 @@ export function SchoolNotificationsPopover({
   onNavigate,
 }: {
   open: boolean;
-  items: { id: string; title: string; detail: string; time: string; unread: boolean; tab: SchoolNavTab }[];
+  items: {
+    id: string;
+    title: string;
+    detail: string;
+    time: string;
+    unread: boolean;
+    tab: SchoolNavTab;
+  }[];
   onMarkAllRead: () => void;
   onClose: () => void;
   onNavigate: (tab: SchoolNavTab) => void;
@@ -364,9 +369,7 @@ export function UserProfileDropdown({
               </span>
             </div>
             <p className="text-[12px] text-[#6B7280] truncate">{userEmail ?? ''}</p>
-            <p className="text-[11px] text-[#4B5563] mt-1 truncate">
-              {schoolName} · Whole School
-            </p>
+            <p className="text-[11px] text-[#4B5563] mt-1 truncate">{schoolName} · Whole School</p>
           </div>
         </div>
 
@@ -425,9 +428,7 @@ export function UserProfileDropdown({
             </span>
             <span
               className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                aal === 'aal2'
-                  ? 'bg-[#ECFDF5] text-[#059669]'
-                  : 'bg-[#FEF3C7] text-[#92400E]'
+                aal === 'aal2' ? 'bg-[#ECFDF5] text-[#059669]' : 'bg-[#FEF3C7] text-[#92400E]'
               }`}
             >
               {aal === 'aal2' ? 'Verified (aal2)' : 'Standard (aal1)'}
@@ -484,14 +485,14 @@ export function UserProfileDropdown({
           <button
             type="button"
             onClick={() => {
-              onNavigate('People', 'users');
+              onNavigate('Users', 'users');
               onClose();
             }}
             className="w-full min-h-[38px] text-left px-3 py-2 rounded-[12px] text-[12.5px] font-medium text-[#374151] hover:bg-[#F4F5F8] flex items-center justify-between transition-colors cursor-pointer"
           >
             <span className="inline-flex items-center gap-2">
               <UserCheck className="w-4 h-4 text-[#6B7280]" />
-              Users, Roles &amp; Audit Log
+              Users &amp; Access Control
             </span>
           </button>
           <button
@@ -664,22 +665,19 @@ export function MfaStepUpModal({
   );
 }
 
-export function HelpGuideModal({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
+export function HelpGuideModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   if (!open) return null;
 
   const openDecisions = [
-    { decision: 'Term & year closing/unlocking rule', owner: 'Owner & Headteacher' },
-    { decision: 'Annual result rule for missed term', owner: 'Owner & Headteacher' },
-    { decision: 'Hold report cards for unpaid fees', owner: 'Owner' },
-    { decision: 'Show class position to parents', owner: 'Owner' },
-    { decision: 'Bulk SMS & export approval thresholds', owner: 'Owner' },
-    { decision: 'Excel import undo window', owner: 'Owner & Developer' },
+    { decision: 'Separate vs. combined Admin/Headteacher staffing', owner: 'Owner' },
+    { decision: 'Approval threshold for bulk SMS & large exports', owner: 'Owner' },
+    {
+      decision: 'Whether teacher assignment changes need Headteacher approval',
+      owner: 'Headteacher',
+    },
+    { decision: 'Admission number format & official branding', owner: 'School' },
+    { decision: 'Retention period for exports & audit logs', owner: 'Owner & Adviser' },
+    { decision: 'Undo window for Excel imports', owner: 'Owner & Developer' },
   ];
 
   return (
@@ -718,26 +716,28 @@ export function HelpGuideModal({
           <div className="p-3.5 rounded-[14px] bg-[#ECFDF5] border border-[#A7F3D0] space-y-1.5">
             <p className="font-semibold text-[#065F46] inline-flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4" />
-              Permitted Scope
+              Office &amp; Records Scope
             </p>
             <ul className="space-y-1 text-[#047857] list-disc pl-4">
-              <li>Students, Excel imports, promotions &amp; link verification</li>
-              <li>Academic setup, marks approval &amp; report card publishing</li>
-              <li>Daily/period attendance registers &amp; corrections</li>
-              <li>Users, safe-limit roles, notices, reports &amp; term locking</li>
+              <li>Student records, Excel imports, status &amp; promotion prep</li>
+              <li>Guardians, verified links, collectors &amp; parent accounts</li>
+              <li>School structure, teacher assignments, calendar &amp; houses</li>
+              <li>Daily cover registers, in-window attendance fixes &amp; office comms</li>
+              <li>Printing published report cards &amp; operational settings</li>
             </ul>
           </div>
 
           <div className="p-3.5 rounded-[14px] bg-[#FFF1F2] border border-[#FECDD3] space-y-1.5">
             <p className="font-semibold text-[#9F1239] inline-flex items-center gap-1.5">
               <ShieldAlert className="w-4 h-4" />
-              Restricted Guardrails (Cannot Do)
+              Headteacher, Finance &amp; Owner Boundaries
             </p>
             <ul className="space-y-1 text-[#BE123C] list-disc pl-4">
-              <li>Cannot record, verify, refund or edit fee payments</li>
-              <li>Cannot view payroll, salaries or cashier sessions</li>
-              <li>Cannot approve own submitted marks (Entrant != Approver)</li>
-              <li>Cannot unlock closed terms or edit thresholds without Owner</li>
+              <li>Never approves marks, grading scheme, results or report publishing</li>
+              <li>Never closes, locks or unlocks an academic term</li>
+              <li>Never decides suspension, withdrawal, graduation or discipline</li>
+              <li>Never records payments, changes fee structures or sees payroll</li>
+              <li>Never removes last admin or grants unheld/Owner-only permissions</li>
             </ul>
           </div>
         </div>
@@ -749,7 +749,10 @@ export function HelpGuideModal({
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11.5px]">
             {openDecisions.map((d) => (
-              <div key={d.decision} className="p-2.5 rounded-[10px] bg-white border border-[#E8EAF0]">
+              <div
+                key={d.decision}
+                className="p-2.5 rounded-[10px] bg-white border border-[#E8EAF0]"
+              >
                 <p className="font-medium text-[#111827]">{d.decision}</p>
                 <p className="text-[#6B7280] mt-0.5">Needed from: {d.owner}</p>
               </div>
@@ -757,165 +760,6 @@ export function HelpGuideModal({
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-const DRAWER_NAV: { id: SchoolNavTab; label: string; desc: string; icon: typeof LayoutDashboard }[] = [
-  { id: 'Dashboard', label: 'Overview', desc: 'Daily operations, charts & task inbox', icon: LayoutDashboard },
-  { id: 'Students', label: 'Students & Guardians', desc: 'Profiles, Excel import, data quality', icon: Users },
-  { id: 'Academics', label: 'Academics & Marks', desc: 'Marks approval, results, term closing', icon: BookOpenCheck },
-  { id: 'People', label: 'Users, Roles & Security', desc: 'Staff directory, MFA & audit log', icon: UserCheck },
-  { id: 'Comms', label: 'Comms, Finance & Reports', desc: 'Notices, read-only finance & exports', icon: MessageSquare },
-  { id: 'Settings', label: 'School Settings', desc: 'Parent app rules, thresholds & retention', icon: Settings },
-];
-
-export function MobileNavDrawer({
-  open,
-  activeTab,
-  schoolName,
-  userName,
-  activeRole,
-  heldRoles,
-  onSwitchRole,
-  onClose,
-  onSelectTab,
-  onLogout,
-}: {
-  open: boolean;
-  activeTab: SchoolNavTab;
-  schoolName: string;
-  userName?: string | undefined;
-  activeRole: ActiveConsoleRole;
-  heldRoles: { key: string; name: string }[];
-  onSwitchRole: (roleKey: string) => void;
-  onClose: () => void;
-  onSelectTab: (tab: SchoolNavTab) => void;
-  onLogout: () => void;
-}) {
-  if (!open) return null;
-
-  return (
-    <div className="fixed inset-0 z-50 lg:hidden flex" onClick={onClose}>
-      <div className="fixed inset-0 bg-[#0D0C22]/35 backdrop-blur-[2px]" aria-hidden="true" />
-      <aside
-        aria-label="Mobile Navigation Drawer"
-        onClick={(e) => e.stopPropagation()}
-        className="relative z-10 w-[86%] max-w-[320px] h-full bg-white border-r border-[#E8EAF0] shadow-2xl flex flex-col justify-between p-4 overflow-y-auto"
-      >
-        <div>
-          <div className="flex items-center justify-between pb-4 border-b border-[#F3F4F6]">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-8 h-8 rounded-full bg-gradient-to-br from-[#7B52FF] to-[#5B3DF5] flex items-center justify-center text-white shrink-0">
-                <GraduationCap className="w-4 h-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[15px] font-semibold text-[#111827] truncate">EduTrack</p>
-                <p className="text-[11px] text-[#6B7280] truncate">{schoolName}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close navigation menu"
-              className="w-9 h-9 rounded-full bg-[#F4F5F8] hover:bg-[#EAECEF] text-[#4B5563] flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="mt-3 p-2.5 rounded-[14px] bg-[#F4F5F8] flex items-center justify-between gap-2">
-            <span className="text-[11.5px] font-medium text-[#4B5563]">Role:</span>
-            {heldRoles.length > 1 ? (
-              <select
-                value={heldRoles.find((r) => r.name === activeRole)?.key ?? heldRoles[0]?.key ?? 'administrator'}
-                onChange={(e) => onSwitchRole(e.target.value)}
-                className="px-2.5 py-1 rounded-full bg-white text-[11.5px] font-semibold text-[#111827]"
-              >
-                {heldRoles.map((r) => (
-                  <option key={r.key} value={r.key}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span className="px-2.5 py-1 rounded-full bg-white text-[11.5px] font-semibold text-[#111827]">
-                {activeRole}
-              </span>
-            )}
-          </div>
-
-          <nav className="mt-3 space-y-1.5">
-            {DRAWER_NAV.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    onSelectTab(item.id);
-                    onClose();
-                  }}
-                  className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] flex items-center gap-3 text-left transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-[#0D0C22] text-white'
-                      : 'text-[#1F2937] hover:bg-[#F4F5F8]'
-                  }`}
-                >
-                  <Icon
-                    className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-[#6C47FF]'}`}
-                  />
-                  <div className="min-w-0">
-                    <p className="text-[13.5px] font-semibold truncate">{item.label}</p>
-                    <p
-                      className={`text-[11px] truncate ${
-                        isActive ? 'text-white/75' : 'text-[#6B7280]'
-                      }`}
-                    >
-                      {item.desc}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="pt-4 mt-4 border-t border-[#F3F4F6] space-y-2.5">
-          <div className="px-3 py-2.5 rounded-[14px] bg-[#F4F5F8] flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-full bg-[#5B3DF5] text-white text-[11px] font-semibold flex items-center justify-center shrink-0">
-              {(userName ?? 'A')
-                .split(' ')
-                .filter(Boolean)
-                .slice(0, 2)
-                .map((w) => w[0])
-                .join('')
-                .toUpperCase() || 'A'}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-[12.5px] font-semibold text-[#111827] truncate">
-                {userName ?? 'Administrator'}
-              </p>
-              <p className="text-[11px] text-[#64748B] font-medium truncate">
-                {activeRole}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onLogout();
-            }}
-            className="w-full min-h-[42px] px-3 py-2 rounded-[12px] bg-[#FFF1F2] hover:bg-[#FFE4E6] text-[#E11D48] text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            Sign out securely
-          </button>
-        </div>
-      </aside>
     </div>
   );
 }
